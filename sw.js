@@ -1,7 +1,7 @@
 // Offline shell. Local files are served from the cache first and refreshed in
 // the background; template and font requests always go to the network.
 
-const CACHE = 'memeforge-v5';
+const CACHE = 'memeforge-v6';
 
 const SHELL = [
   './',
@@ -15,6 +15,9 @@ const SHELL = [
   './js/flashbang.js',
   './js/studio.js',
   './js/panels.js',
+  './js/gif-library.js',
+  './js/gif-sources.js',
+  './js/gif-config.js',
   './js/inspector.js',
   './js/sources.js',
   './js/fonts.js',

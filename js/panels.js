@@ -1,5 +1,6 @@
 // The left drawer: templates, trending, text, stickers, adjust, layers, gallery.
 
+import { GifLibrary } from './gif-library.js';
 import Sortable from '../vendor/sortable.esm.js';
 import { $, $$, el, debounce, toast, timeAgo, fileToDataUrl } from './util.js';
 import { loadTemplates, searchTemplates, randomTemplate, localTemplates, loadTrending, sourceNotes, allTemplates } from './sources.js';
@@ -40,6 +41,7 @@ export class Panels {
     this.fontQuery = '';
     this.templateLimit = 60;
 
+    this.gifs = new GifLibrary(hooks);
     this.wireRail();
     this.wireTemplates();
     this.wireTrending();
@@ -67,6 +69,7 @@ export class Panels {
     $$('.panel').forEach((p) => p.classList.toggle('is-on', p.dataset.panel === name));
     $('#drawer').classList.remove('is-hidden');
     if (name === 'trending' && !this.trendingLoaded) this.loadTrending();
+    if (name === 'gifs') this.gifs.show();
     if (name === 'gallery') this.renderGallery();
     if (name === 'layers') this.renderLayers();
     if (name === 'templates') this.renderTemplates();

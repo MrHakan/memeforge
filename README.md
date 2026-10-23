@@ -265,3 +265,32 @@ video conversion, batch edits, tracks, drawing, motion, templates and mobile UI.
 
 `npm run test:creative` covers pose interpolation, source crossfades, mask pixels,
 ratio exports, grouped frame edits, reusable parts, checkpoints and mobile forms.
+
+
+### GIF discovery and global layer edits
+
+Open **GIFs** for separate GIPHY and KLIPY search/popular feeds, ordered pagination,
+provider attribution and one-click animated import. Open **Provider settings** to
+save your own browser API keys on this device. Keys never enter project backups.
+Create keys at [GIPHY](https://developers.giphy.com/dashboard/) and
+[KLIPY](https://partner.klipy.com/). Configure browser/domain restrictions and quota
+in those dashboards. For a shared deployment, `js/gif-config.js` accepts public
+browser keys; these are visible to visitors. No working keys are bundled.
+Results are fetched directly from providers and browsing results are not cached.
+KLIPY content filters and non-ad API access are configured in its Partner Panel.
+
+Tenor [retired its public API on June 30, 2026](https://support.google.com/tenor/answer/10455265?hl=en).
+The Tenor tab opens website search/popular browsing and accepts direct GIF media
+links for import; it does not claim to provide an in-app Tenor result feed.
+GIPHY and KLIPY live feeds require a valid provider key and network access.
+
+For GIF text/layers, **Apply to all frames** in the inspector (also beside the
+timeline) copies the selected layer's current appearance across every frame,
+removes that layer's frame differences/ranges/motion, and switches to Video mode
+for subsequent global edits. Other layers and the GIF background are unchanged.
+Groups include their members. The operation is undoable and persists in projects.
+Use Frame mode when a change should affect only selected frames.
+
+`npm run test:gifs` tests mocked provider contracts, pagination, Unicode searches,
+imports, request races, missing/invalid keys, Tenor fallback, mobile layout and
+undoable global layer editing. Live authenticated provider calls need your keys.

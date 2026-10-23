@@ -98,6 +98,9 @@
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.4"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.4"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.4"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.4"/></svg>
       <span>Templates</span>
     </button>
+    <button class="rail-btn" data-panel="gifs" aria-label="GIFs" title="GIF search and popular GIFs">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg><span>GIFs</span>
+    </button>
     <button class="rail-btn" data-panel="trending" aria-label="Trending" title="Trending">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3s5 4.2 5 9a5 5 0 0 1-10 0c0-1.6.6-3 1.4-4.2.3 1.5 1.2 2.4 2.2 2.4 1.3 0 1.9-1.3 1.4-3.2-.3-1.3-.6-2.7 0-4z"/></svg>
       <span>Trending</span>
@@ -154,6 +157,33 @@
       <div class="grid" id="template-grid" role="list"></div>
       <button class="btn btn-block btn-quiet" id="templates-more" hidden>Load more templates</button>
       <p class="panel-note" id="template-note"></p>
+    </div>
+
+    <!-- GIF discovery -->
+    <div class="panel" data-panel="gifs">
+      <header class="panel-head"><h2 class="panel-title">GIF library</h2><button class="link-btn" id="gifs-refresh">Refresh</button></header>
+      <div class="chips" id="gif-providers" aria-label="GIF provider">
+        <button class="chip is-on" data-provider="giphy" aria-pressed="true">GIPHY</button>
+        <button class="chip" data-provider="klipy" aria-pressed="false">KLIPY</button>
+        <button class="chip" data-provider="tenor" aria-pressed="false">Tenor ↗</button>
+      </div>
+      <form class="gif-search" id="gif-search-form"><input id="gif-search" type="search" maxlength="50" placeholder="Search GIPHY" aria-label="Search GIFs"><button class="btn btn-quiet">Search</button></form>
+      <button class="link-btn" id="gifs-popular">Show popular GIFs</button>
+      <details id="gif-settings"><summary>Provider settings</summary><form id="gif-key-form" class="stack">
+        <p class="panel-hint">Add your own browser API keys. Saved only on this device; excluded from project backups.</p>
+        <label class="dialog-field">GIPHY API key<input id="gif-key-giphy" type="password" autocomplete="off" spellcheck="false"></label>
+        <a href="https://developers.giphy.com/dashboard/" target="_blank" rel="noopener noreferrer">Get a GIPHY key ↗</a>
+        <label class="dialog-field">KLIPY API key<input id="gif-key-klipy" type="password" autocomplete="off" spellcheck="false"></label>
+        <a href="https://partner.klipy.com/" target="_blank" rel="noopener noreferrer">Get a KLIPY key ↗</a>
+        <button class="btn btn-quiet">Save keys</button>
+      </form></details>
+      <p id="gif-note" class="panel-note" role="status" aria-live="polite"></p>
+      <a id="gif-external" target="_blank" rel="noopener noreferrer">Browse provider ↗</a>
+      <p id="gif-tenor-help" class="panel-hint" hidden>Tenor’s public API closed on June 30, 2026. Search or browse popular GIFs on Tenor, then paste a direct media.tenor.com GIF URL below. Tenor page links are not image files.</p>
+      <form id="gif-link-form" class="gif-search" hidden><input id="gif-link" type="url" placeholder="https://media.tenor.com/…/tenor.gif" aria-label="Direct GIF URL" required><button class="btn btn-quiet">Import</button></form>
+      <div id="gif-grid" class="gif-grid" aria-label="GIF results" aria-busy="false"></div>
+      <button id="gifs-more" class="btn btn-block btn-quiet" hidden>Load more GIFs</button>
+      <p id="gif-attribution" class="panel-hint"></p>
     </div>
 
     <!-- Trending -->
@@ -323,6 +353,7 @@
         <button class="icon-btn" id="frame-prev" aria-label="Previous frame">◀</button><button class="btn btn-quiet" id="timeline-play">Play</button><button class="icon-btn" id="frame-next" aria-label="Next frame">▶</button>
         <output class="mono" id="timeline-time"></output><span class="mono" id="timeline-info"></span>
       </div>
+      <button class="btn btn-quiet" id="layer-all-frames" type="button" disabled title="Copy the selected layer’s current appearance to every frame and continue editing in Video mode">Apply layer to all frames</button>
       <p class="panel-hint" id="mode-hint"></p>
       <input type="range" id="timeline-seek" min="0" max="1" step="1" value="0" aria-label="Timeline position">
       <div id="frame-strip" class="frame-strip" role="group" aria-label="GIF frames"></div>

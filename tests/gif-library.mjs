@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:8099';
+let checks = 0;
+const check = (name, ok) => { assert.ok(ok, name); console.log(`PASS  ${name}`); checks++; };
+const browser = await chromium.launch();
+try {
+  const context = await browser.newContext({viewport:{width:1440,height:1050},serviceWorkers:'block'});
+  const page = await context.newPage(), errors=[], requests=[];
+  let bytes, failure=0;
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',async route=>{
+    const url = new URL(route.request().url());
+    if(url.origin===BASE||/^(blob|data):/.test(url.protocol))return route.continue();
+    if(url.hostname==='api.giphy.com'){
+      requests.push(url);
+      if(failure)return route.fulfill({status:failure,json:{}});
+      if(url.searchParams.get('q')==='slow')await new Promise(r=>setTimeout(r,500));
+      const offset=Number(url.searchParams.get('offset'));
+      return route.fulfill({json:{meta:{status:200},data:[{id:offset?'b':'a',title:offset?'Second GIF':'First GIF',images:{original:{url:'https://media.giphy.com/original.gif?keep=1',width:64,height:48},fixed_width:{url:'https://media.giphy.com/preview.gif'}}}],pagination:{offset,count:1,total_count:2}}});
+    }
+    if(url.hostname==='api.klipy.com'){
+      requests.push(url);
+      const n=Number(url.searchParams.get('page'));
+      return route.fulfill({json:{result:true,data:{data:[{id:n,title:`KLIPY ${n}`,file:{hd:{gif:{url:'https://static.klipy.com/full.gif?keep=1',width:64,height:48}},sm:{gif:{url:'https://static.klipy.com/small.gif'}}}}],has_next:n===1,current_page:n}}});
+    }
+    if(['media.giphy.com','static.klipy.com','media.tenor.com'].includes(url.hostname))return route.fulfill({body:bytes||Buffer.from(''),contentType:'image/gif',headers:{'access-control-allow-origin':'*'}});
+    if(url.hostname==='api.imgflip.com')return route.fulfill({json:{success:true,data:{memes:[]}}});
+    if(url.hostname==='api.memegen.link')return route.fulfill({json:[]});
+    return route.abort();
+  });
+  await page.goto(BASE);await page.waitForFunction(()=>window.appReady);await page.evaluate(()=>appReady);
+  const data=await page.evaluate(async()=>{
+    const {encodeGif}=await import('./js/media.js'),{fileToDataUrl}=await import('./js/util.js');
+    const c=document.createElement('canvas');c.width=64;c.height=48;
+    return fileToDataUrl(await encodeGif({width:64,height:48,count:3,frameAt:i=>{const x=c.getContext('2d');x.fillStyle=['red','green','blue'][i];x.fillRect(0,0,64,48);return{canvas:c,delay:100};}}));
+  });bytes=Buffer.from(data.split(',')[1],'base64');
+  await page.locator('.rail-btn[data-panel="gifs"]').click();
+  check('missing keys explain setup without sending requests',await page.locator('#gif-note').textContent().then(s=>s.includes('API key'))&&requests.length===0);
+  await page.fill('#gif-key-giphy','test-giphy');await page.fill('#gif-key-klipy','test-klipy');await page.locator('#gif-key-form button').click();
+  await page.waitForSelector('.gif-card');
+  check('GIPHY defaults to popular GIFs',requests.at(-1).pathname.endsWith('/trending'));
+  check('provider attribution is visible',(await page.locator('#gif-attribution').textContent())==='Powered by GIPHY');
+  await page.locator('#gifs-more').click();await page.waitForFunction(()=>document.querySelectorAll('.gif-card').length===2);
+  check('GIPHY pagination appends in order',requests.at(-1).searchParams.get('offset')==='1'&&(await page.locator('.gif-card span').allTextContents()).join('|')==='First GIF|Second GIF');
+  check('pagination ends at provider total',await page.locator('#gifs-more').isHidden());
+  await page.fill('#gif-search','kedi & köpek');await page.locator('#gif-search-form button').click();await page.waitForFunction(()=>document.querySelector('#gif-note').textContent.includes('results for'));
+  check('search preserves Unicode and punctuation',requests.at(-1).searchParams.get('q')==='kedi & köpek');
+  await page.locator('.gif-card').first().click();await page.waitForFunction(()=>studio.isAnimated);
+  check('selection decodes the full GIF rather than its preview',await page.evaluate(()=>studio.media.frames.length===3&&studio.media.src.startsWith('data:image/gif')));
+  check('import does not add template captions',await page.evaluate(()=>studio.canvas.getObjects().length===0));
+  check('device API keys are excluded from project backups',await page.evaluate(()=>!JSON.stringify(studio.toProject()).includes('test-giphy')));
+  await page.locator('[data-provider="klipy"]').click();await page.waitForFunction(()=>document.querySelector('#gif-note').textContent.includes('KLIPY results'));
+  check('KLIPY uses its own grid and search endpoint',requests.at(-1).pathname.includes('/test-klipy/gifs/search')&&(await page.locator('.gif-card span').allTextContents()).join()==='KLIPY 1');
+  check('KLIPY search input carries provider attribution',await page.locator('#gif-search').getAttribute('placeholder')==='Search KLIPY');
+  await page.locator('#gifs-popular').click();await page.waitForFunction(()=>document.querySelector('#gif-note').textContent==='Popular on KLIPY');
+  check('clearing search returns KLIPY trending',requests.at(-1).pathname.endsWith('/trending')&&!requests.at(-1).searchParams.has('q'));
+  const customer=requests.at(-1).searchParams.get('customer_id');
+  await page.locator('#gifs-more').click();await page.waitForFunction(()=>document.querySelectorAll('.gif-card').length===2);
+  check('KLIPY uses page cursors and a stable anonymous customer',requests.at(-1).searchParams.get('page')==='2'&&requests.at(-1).searchParams.get('customer_id')===customer);
+  await page.locator('.gif-card').first().click();await page.waitForFunction(()=>studio.media.source==='klipy');
+  check('KLIPY results import as editable GIFs',await page.evaluate(()=>studio.media.frames.length===3));
+  await page.locator('[data-provider="giphy"]').click();await page.waitForSelector('.gif-card');
+  failure=429;await page.locator('#gifs-refresh').click();await page.waitForFunction(()=>document.querySelector('#gif-note').textContent.includes('limit reached'));
+  check('rate limits are actionable and preserve the canvas',await page.evaluate(()=>studio.media.source==='klipy'));
+  failure=403;await page.locator('#gifs-refresh').click();await page.waitForFunction(()=>document.querySelector('#gif-note').textContent.includes('rejected'));
+  check('invalid keys have an explicit error',true);failure=0;
+  await page.fill('#gif-search','slow');await page.locator('#gif-search-form button').click();await page.locator('[data-provider="klipy"]').click();await page.waitForFunction(()=>document.querySelector('#gif-note').textContent.includes('KLIPY results'));await page.waitForTimeout(600);
+  check('late results cannot overwrite the selected provider',(await page.locator('.gif-card span').allTextContents()).join()==='KLIPY 1');
+  const before=requests.length;await page.locator('[data-provider="tenor"]').click();
+  check('Tenor explains retirement without making dead API calls',requests.length===before&&await page.locator('#gif-tenor-help').isVisible());
+  check('Tenor website search keeps the entered term',await page.locator('#gif-external').getAttribute('href')==='https://tenor.com/search/slow-gifs');
+  await page.fill('#gif-link','https://tenor.com/view/example-123');await page.locator('#gif-link-form button').click();check('Tenor page links are rejected',await page.locator('.toast').last().textContent().then(s=>s.includes('direct HTTPS')));
+  await page.fill('#gif-link','https://media.tenor.com/example/tenor.gif');await page.locator('#gif-link-form button').click();await page.waitForFunction(()=>studio.media.source==='tenor');
+  check('direct Tenor GIF links import all frames',await page.evaluate(()=>studio.media.frames.length===3));
+
+  await page.evaluate(()=>{studio.setMode('video');studio.seek(2);studio.selectedFrameIds=new Set([studio.media.frames[0].id]);studio.setMode('frame');});
+  check('entering Frame mode targets the currently displayed frame',await page.evaluate(()=>studio.selectedFrameIds.has(studio.media.frames[2].id)&&studio.selectedFrameIds.size===1));
+  await page.evaluate(()=>{studio.setMode('video');studio.seek(0);studio.addText('FIRST',{fontSize:10});studio.setMode('frame');studio.seek(1);studio.update({text:'SECOND',left:30,fill:'#ffff00'});studio.addText('UNCHANGED',{fontSize:8});studio.canvas.setActiveObject(studio.canvas.getObjects()[0]);});
+  await page.locator('#inspector-all-frames').click();
+  check('one click switches to global editing',await page.evaluate(()=>studio.editMode==='video'));
+  check('one click copies current text, style and position to every frame',await page.evaluate(()=>[0,1,2].every(i=>{studio.seek(i);const o=studio.canvas.getObjects()[0];return o.text==='SECOND'&&o.left===30&&o.fill==='#ffff00'&&o.visible;})));
+  check('other layers retain their own frame bindings',await page.evaluate(()=>studio.canvas.getObjects()[1].mfFrameIds.length===1));
+  await page.evaluate(()=>studio.undo());
+  check('apply-to-all is undoable',await page.evaluate(()=>{studio.seek(0);return studio.canvas.getObjects()[0].text==='FIRST';}));
+  await page.evaluate(()=>{studio.setMode('frame');studio.seek(1);studio.canvas.setActiveObject(studio.canvas.getObjects()[1]);});
+  await page.locator('#layer-all-frames').click();
+  check('a frame-only layer becomes visible everywhere',await page.evaluate(()=>[0,1,2].every(i=>{studio.seek(i);return studio.canvas.getObjects()[1].visible;})));
+  const project=await page.evaluate(()=>studio.toProject());await page.evaluate(async p=>studio.fromProject(p),project);
+  check('global layer state survives project reopening',await page.evaluate(()=>{studio.seek(0);return studio.canvas.getObjects()[1].text==='UNCHANGED'&&studio.canvas.getObjects()[1].visible;}));
+  await page.evaluate(()=>studio.canvas.setActiveObject(studio.canvas.getObjects()[1]));await page.evaluate(()=>studio.update({text:'GLOBAL EDIT'}));
+  check('future edits apply across the GIF',await page.evaluate(()=>[0,1,2].every(i=>{studio.seek(i);return studio.canvas.getObjects()[1].text==='GLOBAL EDIT';})));
+  await page.evaluate(()=>{studio.clearLayers();studio.setMode('video');studio.addText('GROUP',{fontSize:8});studio.setMode('frame');studio.seek(1);studio.update({text:'GROUP CURRENT'});studio.addShape('bar');studio.groupLayers(studio.canvas.getObjects());studio.applyLayerToAllFrames();});
+  check('group members use their current appearance across all frames',await page.evaluate(()=>[0,1,2].every(i=>{studio.seek(i);const g=studio.canvas.getObjects()[0];return g.getObjects()[0].text==='GROUP CURRENT'&&g.getObjects()[1].visible;})));
+  await page.evaluate(()=>{studio.clearLayers();studio.setMode('video');studio.addShape('bar');studio.setAnimation({kind:'slide',duration:300});studio.seek(1);window.frozenPose=studio.pose(studio.selected());studio.applyLayerToAllFrames();});
+  check('apply-to-all freezes the currently visible animated pose',await page.evaluate(()=>[0,1,2].every(i=>{studio.seek(i);return JSON.stringify(studio.pose(studio.selected()))===JSON.stringify(frozenPose);} )));
+  await page.evaluate(()=>studio.undo());check('undo restores the layer motion',await page.evaluate(()=>studio.canvas.getObjects()[0].mfAnimation.kind==='slide'));
+  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>panels.show('gifs'));await page.locator('[data-provider="klipy"]').click();await page.waitForSelector('.gif-card');
+  check('GIF library fits mobile without page overflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.screenshot({path:'tests/shots/16-gif-library-mobile.png',fullPage:true});
+  await page.setViewportSize({width:1440,height:1050});await page.reload();await page.evaluate(()=>appReady);await page.evaluate(()=>panels.show('gifs'));await page.waitForSelector('.gif-card');
+  check('API keys persist on the same device',await page.locator('#gif-key-giphy').inputValue()==='test-giphy');
+  await page.screenshot({path:'tests/shots/17-gif-library.png',fullPage:true});
+  check('no uncaught exceptions',errors.length===0);
+  console.log(`\n${checks}/${checks} GIF library and global editing checks passed`);
+} finally {await browser.close();}

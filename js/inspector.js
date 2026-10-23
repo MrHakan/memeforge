@@ -48,6 +48,7 @@ export class Inspector {
     this.current = null;
     this.frame = null;
 
+    studio.addEventListener('frame', () => { if (!studio.playing) this.schedule(); });
     for (const evt of ['selection', 'layers', 'history']) {
       studio.addEventListener(evt, () => this.schedule());
     }
@@ -98,6 +99,10 @@ export class Inspector {
       el('button', { class: 'btn btn-quiet', text: 'Center ↕', onClick: () => this.studio.alignSelected('y') }),
     ]));
     if (this.studio.isAnimated) {
+      this.host.append(el('div', { class: 'stack frame-scope' }, [
+        el('p', { class: 'panel-hint', text: this.studio.editMode === 'frame' ? 'Editing selected frames only' : 'Video mode: edits apply across frames' }),
+        el('button', { id: 'inspector-all-frames', type: 'button', class: 'btn btn-block', text: 'Apply to all frames', title: 'Copy this layer’s current appearance to every frame, replacing its frame differences and motion. Continue in Video mode.', onClick: () => this.studio.applyLayerToAllFrames(obj) }),
+      ]));
       const frames = this.studio.media.frames;
       const indexes = obj.mfFrameIds ? frames.map((frame, index) => obj.mfFrameIds.includes(frame.id) ? index : -1).filter((index) => index >= 0) : [0, frames.length - 1];
       const start = el('input', { type: 'number', min: 1, max: frames.length, value: (indexes[0] ?? this.studio.frameIndex) + 1, 'aria-label': 'Layer start frame' });

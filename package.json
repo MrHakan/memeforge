@@ -7,13 +7,14 @@
   "scripts": {
     "dev": "npx --yes http-server -p 8099 -c-1 .",
     "fixtures": "node tests/make-fixtures.mjs",
-    "test": "node tests/make-fixtures.mjs && node tests/smoke.mjs && node tests/offline.mjs && node tests/flashbang.mjs && node tests/editor.mjs && node tests/advanced.mjs && node tests/creative.mjs",
+    "test": "node tests/make-fixtures.mjs && node tests/smoke.mjs && node tests/offline.mjs && node tests/flashbang.mjs && node tests/editor.mjs && node tests/advanced.mjs && node tests/creative.mjs && node tests/gif-library.mjs",
     "test:offline": "node tests/offline.mjs",
     "test:flashbang": "node tests/flashbang.mjs",
     "test:subpath": "node tests/subpath.mjs",
     "test:editor": "node tests/make-fixtures.mjs && node tests/editor.mjs",
     "test:advanced": "node tests/make-fixtures.mjs && node tests/advanced.mjs",
-    "test:creative": "node tests/make-fixtures.mjs && node tests/creative.mjs"
+    "test:creative": "node tests/make-fixtures.mjs && node tests/creative.mjs",
+    "test:gifs": "node tests/gif-library.mjs"
   },
   "devDependencies": {
     "playwright": "^1.56.1"

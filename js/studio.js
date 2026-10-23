@@ -423,9 +423,30 @@ export class Studio extends EventTarget {
   get duration() { return this.isAnimated ? this.media.frames.reduce((sum, f) => sum + f.delay, 0) : 0; }
   get currentTime() { return this.isAnimated ? this.media.frames.slice(0, this.frameIndex).reduce((sum, f) => sum + f.delay, 0) : 0; }
 
+  applyLayerToAllFrames(obj = this.selected()) {
+    if (!this.isAnimated || !obj || obj.type === 'activeselection') return;
+    this.pause();
+    if (obj.isEditing) obj.exitEditing();
+    // Capture the visible pose before removing frame overrides or motion.
+    for (const member of this.walkObjects([obj])) {
+      member.mfBase = this.objectProps(member);
+      delete member.mfOverrides; delete member.mfFrameIds;
+      delete member.mfStart; delete member.mfEnd; delete member.mfAnimation;
+      member._motion = null;
+    }
+    obj.mfBase.visible = true;
+    this.setMode('video'); this.applyFrame(); this.paintMedia(); this.commit();
+    this.emit('layers'); this.emit('selection'); this.emit('timeline');
+  }
+
   setMode(mode) {
     this.pause();
-    this.editMode = mode === 'frame' ? 'frame' : 'video';
+    const next = mode === 'frame' ? 'frame' : 'video';
+    if (next === 'frame' && this.editMode !== 'frame' && this.isAnimated) {
+      this.selectedFrameIds = new Set([this.media.frames[this.frameIndex].id]);
+      this.selectionAnchor = this.frameIndex;
+    }
+    this.editMode = next;
     this.emit('frame');
     this.emit('adjust');
   }

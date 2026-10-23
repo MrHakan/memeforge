@@ -324,6 +324,8 @@ export class Workbench {
 
   wireTimeline() {
     const studio = this.studio;
+    $('#layer-all-frames').onclick = () => { studio.applyLayerToAllFrames(); toast('Layer applied to all frames. Further edits use Video mode.', 'good'); };
+    studio.addEventListener('selection', () => { $('#layer-all-frames').disabled = !studio.selected() || studio.selected()?.type === 'activeselection'; });
     $('#mode-frame').onclick = () => studio.setMode('frame');
     $('#mode-video').onclick = () => studio.setMode('video');
     $('#frame-prev').onclick = () => studio.seek(studio.frameIndex - 1);
@@ -382,7 +384,7 @@ export class Workbench {
     $('#mode-video').classList.toggle('is-on', !frameMode);
     $('#mode-frame').setAttribute('aria-pressed', String(frameMode));
     $('#mode-video').setAttribute('aria-pressed', String(!frameMode));
-    $('#mode-hint').textContent = frameMode ? 'Frame edits affect selected frames. Shift selects a range; Ctrl / Cmd toggles individual frames.' : 'Changes apply across the GIF. Set a layer’s frame range in its controls to show it for part of the clip.';
+    $('#mode-hint').textContent = frameMode ? 'Frame mode: edits affect selected frames only. Use Apply layer to all frames to copy its current appearance everywhere, or Video mode for global edits. Shift selects a range; Ctrl / Cmd toggles frames.' : 'Changes apply across the GIF. Set a layer’s frame range in its controls to show it for part of the clip.';
     $('#timeline-play').textContent = studio.playing ? 'Pause' : 'Play';
     $('#frame-delete').disabled = count === 1;
     $('#timeline-time').textContent = `${time(studio.currentTime)} / ${time(studio.duration)}`;
