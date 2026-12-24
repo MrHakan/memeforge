@@ -26,7 +26,6 @@ try {
     }
     if(['media.giphy.com','static.klipy.com','media.tenor.com'].includes(url.hostname))return route.fulfill({body:bytes||Buffer.from(''),contentType:'image/gif',headers:{'access-control-allow-origin':'*'}});
     if(url.hostname==='api.imgflip.com')return route.fulfill({json:{success:true,data:{memes:[]}}});
-    if(url.hostname==='api.memegen.link')return route.fulfill({json:[]});
     return route.abort();
   });
   await page.goto(BASE);await page.waitForFunction(()=>window.appReady);await page.evaluate(()=>appReady);

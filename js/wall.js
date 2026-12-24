@@ -4,8 +4,8 @@
 // folds into the drawer, and the tiles wear whatever the meme currently says.
 
 import { $, $$, el, icon, debounce, toast } from './util.js';
-import { CLASSIC, compose, findLayout } from './captions.js';
-import { loadTemplates, searchTemplates, randomTemplate, localTemplates, sourceNotes, allTemplates, rememberRatio } from './sources.js';
+import { CLASSIC, compose, findLayout, flat, sameWords } from './captions.js';
+import { loadTemplates, searchTemplates, randomTemplate, localTemplates, sourceNotes, allTemplates, upToDate } from './sources.js';
 import { getLibrary, putLibrary, toggleFavorite, getSetting, setSetting } from './store.js';
 
 const PAGE = 60;
@@ -22,7 +22,7 @@ function thumbnail(item) {
       sizes: `${Math.round((item.width / item.height) * 200)}px`,
     };
   }
-  if (url.hostname === 'api.memegen.link') return { src: `${item.url}?width=400` };
+  if (item.source === 'memegen') return { src: `https://wsrv.nl/?url=${encodeURIComponent(url.host + url.pathname)}&w=400&output=webp` };
   return { src: item.url };
 }
 
@@ -79,9 +79,13 @@ export class Wall {
   }
 
   adopt() {
+    if (this.studio.quiet) return; // captions are still being placed
     if (document.activeElement === this.input || !this.captions.slots().length) return;
-    const text = this.captions.lines().map((line) => line.replace(/\n+/g, ' ')).join('\n');
-    if (text === this.input.value) return;
+    const lines = this.captions.lines();
+    // A picture may have put the joke in capitals. What was typed still stands.
+    if (sameWords(flat(lines), flat(this.lines))) return;
+    // Each line is a box, so only the last one may hold a line break.
+    const text = lines.map((line, i) => (i < lines.length - 1 ? line.replace(/\n+/g, ' ') : line)).join('\n');
     this.input.value = text;
     this.readJoke();
     this.dress();
@@ -97,14 +101,14 @@ export class Wall {
   }
 
   dressTile({ item, pic, ratio }) {
-    const known = findLayout(item.name);
+    const known = findLayout(item.name, item.source);
     const joke = this.joke;
     // Nothing typed yet: hovering shows how the format is normally used.
     const lines = joke || (known ? known.boxes.map((box) => box[4]) : item.example);
     pic.querySelectorAll('.say').forEach((node) => node.remove());
     if (!lines || item.project) return;
     pic.append(...compose(known || CLASSIC, lines, ratio).map((box) => el('span', {
-      class: `say${box.dark ? ' is-dark' : ''}${joke ? '' : ' is-hint'}`,
+      class: `say${box.ink.stroke ? '' : ' is-dark'}${joke ? '' : ' is-hint'}`,
       text: box.text,
       'aria-hidden': 'true',
       style: {
@@ -113,6 +117,7 @@ export class Wall {
         width: `${box.w * 100}%`,
         height: `${box.h * 100}%`,
         fontSize: `${(box.size * 100).toFixed(2)}cqw`,
+        color: box.ink.fill,
         ...(box.turn ? { '--turn': `${box.turn}deg` } : {}),
       },
     })));
@@ -165,6 +170,7 @@ export class Wall {
     note.textContent = problems.join(' ');
     note.classList.toggle('is-warn', problems.length > 0);
     await this.render();
+    this.hooks.onLoaded();
   }
 
   async items() {
@@ -172,7 +178,7 @@ export class Wall {
     if (!SHELVES.includes(this.source)) return searchTemplates(query, this.source);
     const list = this.source === 'local'
       ? [...await getLibrary('personal'), ...await localTemplates()]
-      : await getLibrary(this.source);
+      : (await getLibrary(this.source)).map(upToDate);
     const needle = query.toLowerCase();
     return needle ? list.filter((t) => t.name.toLowerCase().includes(needle)) : list;
   }
@@ -219,14 +225,13 @@ export class Wall {
     img.addEventListener('load', () => {
       const ratio = img.naturalWidth / img.naturalHeight;
       if (!ratio || Math.abs(ratio - tile.ratio) < 0.02) return;
-      // Memegen does not list sizes. Learn them once and the wall stays still.
-      tile.ratio = ratio;
+      tile.ratio = ratio; // your own pictures come without a size
       tile.node.style.setProperty('--ar', ratio.toFixed(4));
-      rememberRatio(item.id, ratio);
       this.dressTile(tile);
     });
     img.addEventListener('error', () => {
-      if (img.srcset) { img.removeAttribute('srcset'); img.src = item.url; }
+      img.removeAttribute('srcset');
+      if (img.src !== item.url) img.src = item.url;
     }, { once: true });
 
     this.dressTile(tile);

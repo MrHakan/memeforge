@@ -12,7 +12,6 @@ try {
   await page.route('**/*', async (r) => {
     if (r.request().url().startsWith(BASE) || /^(blob|data):/.test(r.request().url())) return r.continue();
     if (r.request().url().includes('api.imgflip.com')) return r.fulfill({ json: { success: true, data: { memes: [] } } });
-    if (r.request().url().includes('api.memegen.link')) return r.fulfill({ json: [] });
     return r.abort();
   });
   await page.goto(BASE); await page.waitForFunction(() => window.gifTools);

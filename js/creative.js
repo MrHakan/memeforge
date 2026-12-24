@@ -202,7 +202,7 @@ export class Creative {
     }
     const objects = await fabric.util.enlivenObjects(item.objects);
     const strip = (obj) => {
-      for (const key of ['mfBase', 'mfOverrides', 'mfFrameIds', 'mfStart', 'mfEnd', 'mfAnimation', 'mfCell', 'mfSlot', 'mfFit']) delete obj[key]; obj._motion = null;
+      for (const key of ['mfBase', 'mfOverrides', 'mfFrameIds', 'mfStart', 'mfEnd', 'mfAnimation', 'mfCell', 'mfSlot', 'mfFit', 'mfAuto']) delete obj[key]; obj._motion = null;
       if (obj.type === 'group') { obj.set('objectCaching', false); obj.getObjects().forEach(strip); }
       obj.mfBase = s.objectProps(obj);
     };

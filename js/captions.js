@@ -4,7 +4,7 @@
 // place a preview on a thumbnail and real text on the canvas. Each box is
 // [centre x, centre y, width, height, hint, options]; the hint says what
 // usually goes there. Options: `dark` for black text on a white panel, `turn`
-// for a tilt in degrees.
+// for a tilt in degrees, `color`, `caps`, and `mock` for the SpongeBob voice.
 
 import { upper } from './util.js';
 
@@ -51,6 +51,7 @@ const KNOWN = [
   ['mind', /change my mind/, [[0.645, 0.7, 0.4, 0.17, 'Your hot take', { dark: true, turn: -4 }]]],
   ['safe', /marked safe/, [[0.5, 0.605, 0.86, 0.12, 'The thing you dodged', dark]]],
   ['trade', /trade offer/, [[0.22, 0.29, 0.38, 0.13, 'I receive this'], [0.75, 0.29, 0.38, 0.13, 'You receive this']]],
+  ['mocking', /^mocking spongebob/, [[0.5, 0.12, 0.94, 0.21, 'you can’t just repeat what I say', { mock: true }], [0.5, 0.88, 0.94, 0.21, 'you can’t just repeat what I say', { mock: true }]]],
   ['bernie', /^bernie i am once again/, [[0.4, 0.1, 0.74, 0.17, 'Me, again'], [0.5, 0.925, 0.94, 0.12, 'For one more day to finish this']]],
   ['slap', /batman slapping/, [[0.25, 0.1, 0.42, 0.16, 'The bad opinion', dark], [0.76, 0.11, 0.42, 0.16, 'No', dark]]],
   ['zero', /^0 days without/, [[0.72, 0.38, 0.5, 0.2, 'The recurring problem', dark]]],
@@ -88,9 +89,31 @@ const KNOWN = [
   ['harold', /hide the pain/, rows(0.5, 0.94, 0.1, [0.44, 0.94], ['When it goes well', 'When it doesn’t'])],
 ].map(([id, match, boxes]) => ({ id, match, boxes, name: 'Made for this template' }));
 
-export const knownCount = KNOWN.length;
+// Layouts that come with a template, by source and name. Those measured by hand
+// above win for Imgflip's pictures; Memegen's are exact for its own.
+const supplied = new Map();
+const keyOf = (name, source) => `${source}:${name.toLowerCase()}`;
+const byHand = (name) => KNOWN.find((layout) => layout.match.test(name.toLowerCase())) || null;
 
-export const findLayout = (name = '') => KNOWN.find((layout) => layout.match.test(name.toLowerCase())) || null;
+export function registerLayout({ name, source }, boxes, { fallback = false } = {}) {
+  if (fallback && byHand(name)) return;
+  supplied.set(keyOf(name, source), { id: 'template', name: 'Made for this template', boxes });
+}
+
+export const findLayout = (name = '', source = '') => supplied.get(keyOf(name, source)) || byHand(name);
+
+/** How a box says a line: in capitals, mOcKiNgLy, or just as written. */
+function voice(layout, slot, line) {
+  const options = layout.boxes[slot]?.[5] || {};
+  if (options.mock) return [...line.toLowerCase()].map((c, i) => (i % 2 ? upper(c) : c)).join('');
+  return layout.caps || options.caps ? upper(line) : line;
+}
+
+/** Lines as one text, for comparing. */
+export const flat = (lines) => lines.join('\n').trim();
+
+/** The same words, whatever the capitals. */
+export const sameWords = (a, b) => upper(a) === upper(b);
 
 /** Split a joke into at most `count` boxes. Extra lines pile into the last. */
 export function dealLines(lines, count) {
@@ -156,8 +179,8 @@ export function compose(layout, lines, ratio) {
   return dealLines(lines, layout.boxes.length).map((line, slot) => {
     if (!line?.trim()) return null;
     const [x, y, w, h, , options = {}] = layout.boxes[slot];
-    const text = layout.caps ? upper(line) : line;
-    return { slot, text, x, y, w, h, dark: !!options.dark, turn: options.turn || 0, size: fitSize(text, w, h / ratio) };
+    const text = voice(layout, slot, line);
+    return { slot, text, x, y, w, h, ink: inkFor(options), caps: !!(layout.caps || options.caps), turn: options.turn || 0, size: fitSize(text, w, h / ratio) };
   }).filter(Boolean);
 }
 
@@ -165,7 +188,16 @@ export function compose(layout, lines, ratio) {
 
 const LIGHT_INK = { fill: '#ffffff', stroke: '#000000' };
 const DARK_INK = { fill: '#111111', stroke: '' };
-const isDefaultInk = (obj) => [LIGHT_INK, DARK_INK].some((ink) => obj.fill === ink.fill && (obj.stroke || '') === ink.stroke);
+const inkFor = ({ dark, color }) => (dark ? DARK_INK : color ? { fill: color, stroke: '#000000' } : LIGHT_INK);
+/** What a box decides about looks. `mfAuto` remembers it on the layer, so a new
+ *  picture can tell its own choices from ones made by hand and leave those be. */
+const looks = (box, fontSize) => ({
+  ...box.ink,
+  strokeWidth: box.ink.stroke ? Math.max(1, fontSize * 0.08) : 0,
+  mfUpper: box.caps,
+  mfAuto: { fill: box.ink.fill, caps: box.caps },
+});
+const isOurInk = ({ fill, stroke, mfAuto }) => (mfAuto ? fill === mfAuto.fill : [LIGHT_INK, DARK_INK].some((ink) => fill === ink.fill && (stroke || '') === ink.stroke));
 
 export class Captions {
   constructor(studio) {
@@ -227,29 +259,25 @@ export class Captions {
   }
 
   get layout() {
-    return this.current || findLayout(this.studio.media?.name) || CLASSIC;
+    const { media } = this.studio;
+    return this.current || findLayout(media?.name, media?.source) || CLASSIC;
   }
 
   /** Change the words without touching where they sit or how they look. */
   write(lines) {
     const slots = this.slots();
-    const { layout } = this;
-    // A new line that has a box waiting for it gets that box.
-    if (lines.length > slots.length && slots.length < layout.boxes.length) {
-      this.place(layout, lines);
-      return;
-    }
-    const texts = dealLines(lines, (slots.at(-1)?.mfSlot ?? 0) + 1);
-    this.studio.batch(() => {
-      for (const obj of slots) {
-        const line = texts[obj.mfSlot] || '';
-        const text = obj.mfUpper ? upper(line) : line;
-        if (text === obj.text) continue;
-        obj.set('text', text);
-        this.studio.rememberObject(obj, ['text']);
-        if (obj.mfFit) this.refit(obj);
-      }
-    }, 'joke');
+    if (lines.some((line) => line.trim())) { this.sync(this.layout, lines); return; }
+    // Mid-rewrite. Keep the layers, and their styling, for the next words.
+    this.studio.batch(() => slots.forEach((obj) => {
+      obj.set('text', '');
+      this.studio.rememberObject(obj, ['text']);
+    }), 'joke');
+  }
+
+  /** Drop captions that were left without words. */
+  tidy() {
+    const empty = this.slots().filter((obj) => !obj.text.trim());
+    if (empty.length) this.studio.batch(() => this.studio.canvas.remove(...empty));
   }
 
   geometry(box) {
@@ -269,59 +297,65 @@ export class Captions {
     };
   }
 
-  /** Add one text layer per box. Without `lines`, the hints stand in. */
+  /** Start over with one text layer per box. Without `lines`, the hints stand in. */
   place(layout, lines) {
     const { studio } = this;
-    if (!studio.hasMedia || !layout) return [];
-    const words = lines?.some((line) => line?.trim()) ? lines : layout.boxes.map((box) => box[4]);
-    this.current = layout;
-    const { frame } = this;
-    const boxes = compose(layout, words, frame.width / frame.height);
-    return studio.batch(() => {
+    if (!studio.hasMedia || !layout) return;
+    const hints = layout.boxes.map((box) => box[4]);
+    const words = [lines, hints].find((list) => list?.some((line) => line?.trim())) || hints.map(() => 'Your text');
+    studio.batch(() => {
       studio.canvas.remove(...this.slots());
-      const added = boxes.map((box) => {
-        const geometry = this.geometry(box);
-        const ink = box.dark ? DARK_INK : LIGHT_INK;
-        return studio.addText(box.text, {
-          ...geometry,
-          ...ink,
-          strokeWidth: ink.stroke ? Math.max(1, geometry.fontSize * 0.08) : 0,
-          mfUpper: !!layout.caps,
-          mfSlot: box.slot,
-        });
-      });
-      if (added[0]) studio.canvas.setActiveObject(added[0]);
-      return added;
+      this.sync(layout, words);
+      const [first] = this.slots();
+      if (first) studio.canvas.setActiveObject(first);
     });
+  }
+
+  /** Make the captions match `lines`: add what is new, drop what is gone. With
+   *  `move`, also put each one in its box and dress it the way the box asks. */
+  sync(layout, lines, { move = false } = {}) {
+    const { studio, frame } = this;
+    this.current = layout;
+    const boxes = compose(layout, lines, frame.width / frame.height);
+    const slots = new Map(this.slots().map((obj) => [obj.mfSlot, obj]));
+    studio.batch(() => {
+      studio.canvas.remove(...[...slots.values()].filter((obj) => !boxes.some((box) => box.slot === obj.mfSlot)));
+      for (const box of boxes) {
+        const obj = slots.get(box.slot);
+        const geometry = this.geometry(box);
+        const look = looks(box, geometry.fontSize);
+        if (!obj) { studio.addText(box.text, { ...geometry, ...look, mfSlot: box.slot }); continue; }
+
+        const patch = {};
+        if (move) {
+          Object.assign(patch, geometry);
+          const { fill, stroke, strokeWidth, mfUpper, mfAuto } = look;
+          if (isOurInk(obj)) Object.assign(patch, { fill, stroke, strokeWidth });
+          if (!obj.mfAuto || !!obj.mfUpper === obj.mfAuto.caps) patch.mfUpper = mfUpper;
+          obj.mfAuto = mfAuto;
+        }
+        patch.text = patch.mfUpper ?? obj.mfUpper ? upper(box.text) : box.text;
+        obj.set(patch);
+        studio.rememberObject(obj, Object.keys(patch));
+        if (obj.mfFit) this.refit(obj);
+        obj.setCoords();
+      }
+    }, 'joke');
   }
 
   /** Rearrange: keep the words already written, hint at the rest. */
   arrange(layout) {
     const lines = this.lines();
-    return this.place(layout, layout.boxes.map((box, i) => lines[i] || box[4]));
+    this.place(layout, layout.boxes.map((box, i) => lines[i] || box[4]));
   }
 
-  /** A new picture arrived: move the existing words into its boxes. */
-  reflow(layout) {
-    const slots = this.slots();
-    this.current = layout;
-    if (!slots.length) return;
-    const { studio, frame } = this;
-    const boxes = compose(layout, this.lines(), frame.width / frame.height);
-    studio.batch(() => {
-      for (const box of boxes) {
-        const obj = slots.find((o) => o.mfSlot === box.slot);
-        if (!obj) continue;
-        const patch = this.geometry(box);
-        if (isDefaultInk(obj)) {
-          const ink = box.dark ? DARK_INK : LIGHT_INK;
-          Object.assign(patch, ink, { strokeWidth: ink.stroke ? Math.max(1, patch.fontSize * 0.08) : 0 });
-        }
-        obj.set(patch);
-        studio.rememberObject(obj, Object.keys(patch));
-        obj.setCoords();
-      }
-    });
+  /** A new picture arrived: move the words into its boxes. `written` is the joke
+   *  as typed, before any picture put it in capitals or folded lines together. */
+  reflow(layout, written = []) {
+    const lines = this.lines();
+    if (!lines.length) { this.current = layout; return; }
+    const same = sameWords(flat(lines), flat(written));
+    this.sync(layout, same ? written : lines.map((line, i) => (written[i] && sameWords(line, written[i]) ? written[i] : line)), { move: true });
   }
 
   /** A white strip above the picture with black words in it. */

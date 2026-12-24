@@ -40,13 +40,10 @@ async function stub(page) {
     }),
   }));
 
-  await page.route('**/api.memegen.link/**', (route) => route.fulfill({
-    contentType: 'application/json',
-    body: JSON.stringify([
-      { id: 'ds', name: 'Daily Struggle', blank: `${BASE}/tests/fixtures/sample2.png`, lines: 3, keywords: ['buttons'] },
-      { id: 'fry', name: 'Futurama Fry', blank: `${BASE}/tests/fixtures/sample2.png`, lines: 2, keywords: ['squint'] },
-    ]),
-  }));
+  // The Memegen list ships with the app; only its pictures come from elsewhere.
+  for (const host of ['cdn.jsdelivr.net', 'wsrv.nl']) {
+    await page.route(`**/${host}/**`, (route) => route.fulfill({ path: join(fixtures, 'sample2.png'), headers: { 'access-control-allow-origin': '*' } }));
+  }
 
   await page.route('**/meme-api.com/**', (route) => route.fulfill({
     contentType: 'application/json',
@@ -134,7 +131,7 @@ const run = async () => {
   await page.goto(`${BASE}/index.html`);
   await page.waitForSelector('#template-grid .tile', { timeout: 15000 });
   const tiles = await page.locator('#template-grid .tile').count();
-  check('templates merged from both sources', tiles >= 5, `${tiles} tiles`);
+  check('templates merged from both sources', tiles === 60, `${tiles} tiles`);
   await page.screenshot({ path: join(shots, '01-start.png') });
 
   // load a template

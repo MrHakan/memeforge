@@ -16,9 +16,9 @@ It runs entirely in your browser: no account, and nothing you make is uploaded.
 **The wall**
 - Type one line per text box. About 300 templates from [Imgflip](https://imgflip.com)
   and [Memegen](https://memegen.link) try the joke on as you type.
-- More than 50 formats have their own layout, so the words land on Drake's white
-  panels, on Gru's board, on both buttons. Hover a template to see how it is
-  normally used. Everything else gets the classic top and bottom.
+- Nearly every one knows where its words go: on Drake's white panels, on Gru's
+  board, on a tilted banner. Hover a template to see how it is normally used. The
+  few that do not know get the classic top and bottom.
 - Already editing? Open the wall again and the words you have move into the next
   picture's boxes.
 - Search, star, revisit recent ones, save your own as templates, or bring a
@@ -61,8 +61,10 @@ Press `Ctrl+K` to find any tool by name.
 
 ## Good to know
 
-- MemeForge adds no watermark. Blank pictures from Memegen carry that site's own
-  small `memegen.link` mark in the corner; Imgflip's do not.
+- No watermarks, neither ours nor anyone else's. Memegen's website stamps its address on
+  the pictures it sends, so MemeForge takes the originals from that project's
+  [MIT-licensed source](https://github.com/jacebrowning/memegen) instead, through jsDelivr
+  (with small previews from wsrv.nl).
 - Pictures are scaled to at most 1,600 px on the long edge, GIFs to 720 px. GIFs over
   1,200 frames or about 192 MB decoded are refused rather than silently cut.
 - Some hosts block other sites from reading their pictures. MemeForge retries those
@@ -121,15 +123,23 @@ js/media.js         GIF decoding and encoding, video frames
 js/fonts.js         the font catalog, loaded on demand
 js/store.js         IndexedDB and settings
 sw.js               offline shell
+data/memegen.json   Memegen's templates: pictures, sizes and caption boxes
+tools/              the script that rebuilds that list
 ```
 
 The picture is drawn into an offscreen canvas with its filters applied, and used as
 the Fabric canvas background. Stills and GIF frames take the same path, which is why
 filters, layers and export behave the same for both.
 
-**Adding a template layout.** Layouts live in `KNOWN` in `js/captions.js`. A box is
-`[center x, center y, width, height, hint, options]` in fractions of the picture. The
-same numbers place the preview on the wall and the text on the canvas.
+**Template layouts.** A box is `[center x, center y, width, height, hint, options]` in
+fractions of the picture. The same numbers place the preview on the wall and the text on
+the canvas. Boxes for Imgflip's pictures were measured by hand and live in `KNOWN` in
+`js/captions.js`. Memegen's come with its templates; to pick up new ones:
+
+```sh
+git clone --depth 1 https://github.com/jacebrowning/memegen ../memegen
+npm run templates -- ../memegen
+```
 
 ### Design rules
 
@@ -178,6 +188,7 @@ Vendored in `vendor/`, so there is no CDN dependency:
 | [Fuse.js](https://fusejs.io) | 7.5.0 | Apache-2.0 | fuzzy template search |
 | [idb-keyval](https://github.com/jakearchibald/idb-keyval) | 6.3.0 | Apache-2.0 | IndexedDB storage |
 | [SortableJS](https://sortablejs.github.io/Sortable/) | 1.15.7 | MIT | drag to restack layers |
+| [Memegen](https://github.com/jacebrowning/memegen) templates | see `data/memegen.json` | MIT | template list and caption boxes |
 | Reddit Sans, Reddit Sans Condensed, Reddit Mono | Fontsource 5.3 | OFL-1.1 | the interface |
 | Anton, Archivo, IBM Plex Mono | Fontsource 5.3 | OFL-1.1 | text on memes |
 

@@ -64,6 +64,7 @@ function syncView() {
 /** Change the view, letting the chosen picture fly from the wall to the canvas. */
 function enterEditor(pic) {
   browsing = false;
+  captions.tidy();
   $('.panel.is-on').scrollTop = 0;
   const fly = pic?.isConnected && document.body.dataset.view === 'wall' && document.startViewTransition && !reducedMotion();
   if (isCompact()) $('#drawer').classList.add('is-hidden');
@@ -92,8 +93,8 @@ async function loadMedia({ src, name = 'Untitled', source = 'upload', kind, temp
 
   projectTitle.value = name;
   if (!studio.restoring) {
-    const known = findLayout(name);
-    if (!wasEmpty) captions.reflow(known || CLASSIC);
+    const known = findLayout(name, source);
+    if (!wasEmpty) captions.reflow(known || CLASSIC, wallView.lines);
     else if (wallView.joke) captions.place(known || CLASSIC, wallView.lines);
     else if (template && known) captions.place(known);
     // On a phone the settings sheet would cover the meme you just made.
@@ -151,6 +152,7 @@ const wallView = new Wall(studio, captions, {
   onOpenProject: (project) => openProject(project),
   onFile: loadFile,
   onBlank: startBlank,
+  onLoaded: () => panels.renderLayouts(), // the open meme may have its own placement
 });
 
 const addText = () => requireMedia(() => {
