@@ -37,7 +37,7 @@ const note = await page.locator('#template-note').textContent();
 check('template panel names the dead sources', /not answering/.test(note), note.trim());
 
 const grid = (await page.locator('#template-grid').textContent()).trim();
-check('grid points at uploads instead', /unreachable/.test(grid), grid.slice(0, 70));
+check('grid points at uploads instead', /unreachable/.test(grid) && /[Uu]pload/.test(grid), grid.slice(0, 70));
 
 await page.locator('.rail-btn[data-panel="text"]').click();
 const fontRows = await page.locator('.font-row').count();

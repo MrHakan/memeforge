@@ -21,6 +21,7 @@ try {
     const bg = document.createElement('canvas'); bg.width = 320; bg.height = 240; const bc=bg.getContext('2d');
     const g=bc.createLinearGradient(0,0,320,240); g.addColorStop(0,'#ff0000'); g.addColorStop(1,'#0000ff'); bc.fillStyle=g; bc.fillRect(0,0,320,240); window.creativeStill=bg.toDataURL('image/png');
   });
+  const openVersions=async()=>{await page.locator('#project-menu-btn').click();await page.locator('#versions-open').click();};
   const fixtures=await page.evaluate(()=>[creativeFixture,creativeStill]);
   const waitForAutosave = async () => {
     for (let i=0;i<100;i++) {
@@ -64,7 +65,7 @@ try {
 
   await loadStill();
   const originalPixels=await page.evaluate(()=>[...studio.mediaCtx.getImageData(0,0,320,240).data]);
-  await page.locator('#mask-open').click(); await page.selectOption('#mask-kind','filter'); await page.fill('#mask-width','30'); await page.fill('#mask-saturate','0'); await page.locator('#editor-apply').click();
+  await page.locator('.rail-btn[data-panel="draw"]').click(); await page.locator('#mask-kind [data-kind="filter"]').click(); await page.fill('#mask-width','30'); await page.fill('#mask-saturate','0'); await page.locator('[data-draw="mask"]').click();
   let b=await page.locator('.upper-canvas').boundingBox();
   await page.mouse.move(b.x+b.width*0.25,b.y+b.height*0.4);await page.mouse.down();await page.mouse.move(b.x+b.width*0.7,b.y+b.height*0.4,{steps:10});await page.mouse.up();
   await page.locator('#drawing-stop').click();
@@ -79,24 +80,24 @@ try {
   check('moving a mask moves its affected area',await page.evaluate(()=>{const p=studio.mediaCtx.getImageData(140,96,1,1).data;return Math.abs(p[0]-p[2])>10;}));
   await page.evaluate(()=>studio.undo());check('mask movement is undoable',await page.evaluate(()=>{const p=studio.mediaCtx.getImageData(140,96,1,1).data;return Math.abs(p[0]-p[2])<3;}));
   await page.evaluate(()=>studio.canvas.setActiveObject(studio.canvas.getObjects()[0]));
-  await page.locator('#mask-open').click();await page.fill('#mask-width','12');await page.fill('#mask-saturate','100');await page.locator('#editor-apply').click();
+  await page.evaluate(()=>studio.emit('selection'));await page.locator('#inspector-body .field',{hasText:'Saturation'}).locator('input').fill('100');await page.locator('#inspector-body .field',{hasText:'Brush size'}).locator('input').fill('12');
   check('selected mask effect and brush width can be edited',await page.evaluate(()=>{const o=studio.selected(),p=studio.mediaCtx.getImageData(140,96,1,1).data;return o.mfRegion.saturate===100&&o.strokeWidth===12&&Math.abs(p[0]-p[2])>10;}));
-  await page.evaluate(()=>studio.undo());check('mask effect changes are undoable',await page.evaluate(()=>studio.canvas.getObjects()[0].mfRegion.saturate===0&&studio.canvas.getObjects()[0].strokeWidth===30));
+  await page.evaluate(async()=>{await studio.undo();await studio.undo();});check('mask effect changes are undoable',await page.evaluate(()=>studio.canvas.getObjects()[0].mfRegion.saturate===0&&studio.canvas.getObjects()[0].strokeWidth===30));
   await loadGif(); await page.locator('#mode-frame').click();await page.evaluate(()=>studio.seek(1));
-  await page.locator('#mask-open').click();await page.locator('#editor-apply').click();b=await page.locator('.upper-canvas').boundingBox();
+  await page.locator('[data-draw="mask"]').click();b=await page.locator('.upper-canvas').boundingBox();
   await page.mouse.move(b.x+15,b.y+15);await page.mouse.down();await page.mouse.move(b.x+45,b.y+25,{steps:5});await page.mouse.up();await page.locator('#drawing-stop').click();
   check('GIF brush masks bind to selected frame IDs',await page.evaluate(()=>studio.canvas.getObjects()[0].mfFrameIds.length===1));await page.evaluate(()=>studio.seek(2));check('mask hides outside its GIF frame selection',await page.evaluate(()=>!studio.canvas.getObjects()[0].visible));
 
-  await loadStill();await page.locator('#canvas-format').click();await page.selectOption('#canvas-ratio','9:16');await page.locator('#editor-apply').click();
+  await loadStill();await page.locator('.rail-btn[data-panel="canvas"]').click();await page.locator('[data-ratio="9:16"]').click();
   check('ratio presets set exact output dimensions',await page.evaluate(()=>studio.canvas.width===540&&studio.canvas.height===960));
   check('fit placement adds background space without distorting the image',await page.evaluate(()=>{const p=studio.imagePlacement;return p.width/p.height===4/3&&p.y>0&&studio.mediaCtx.getImageData(1,1,1,1).data[0]===255;}));
-  await page.locator('#canvas-format').click();await page.selectOption('#canvas-mode','cover');await page.locator('#editor-apply').click();
+  await page.locator('#canvas-mode [data-mode="cover"]').click();
   check('cover fills the format by cropping the source view',await page.evaluate(()=>studio.imagePlacement.x<0&&studio.imagePlacement.height===960));
   const sceneProject=await page.evaluate(()=>studio.toProject('Portrait'));await page.evaluate(async p=>studio.fromProject(p),sceneProject);
   check('format and placement persist in project files',await page.evaluate(()=>studio.scene.mode==='cover'&&studio.canvas.width===540));
-  await page.locator('#canvas-format').click();await page.locator('#canvas-original').click();check('original canvas format can be restored',await page.evaluate(()=>studio.canvas.width===320&&studio.canvas.height===240));
+  await page.locator('[data-ratio="original"]').click();check('original canvas format can be restored',await page.evaluate(()=>studio.canvas.width===320&&studio.canvas.height===240));
   await page.evaluate(()=>studio.undo());check('canvas ratio changes are undoable',await page.evaluate(()=>studio.canvas.width===540));
-  await loadStill();await page.evaluate(()=>studio.setPad({top:20,left:10}));await page.locator('#canvas-format').click();await page.selectOption('#canvas-ratio','1:1');await page.locator('#editor-apply').click();check('preset dimensions include existing padding',await page.evaluate(()=>studio.canvas.width===720&&studio.canvas.height===720));
+  await loadStill();await page.evaluate(()=>studio.setPad({top:20,left:10}));await page.locator('[data-ratio="1:1"]').click();check('preset dimensions include existing padding',await page.evaluate(()=>studio.canvas.width===720&&studio.canvas.height===720));
 
   await loadStill();await page.evaluate(()=>{
     for(const [i,x]of[20,100,240].entries()){studio.addShape('rect');studio.update({left:x,top:25+i*40,width:20,height:20,originX:'left',originY:'top',strokeWidth:0,fill:['#ff0000','#00ff00','#0000ff'][i]});}
@@ -124,28 +125,28 @@ try {
   await page.evaluate(()=>studio.undo());check('ungrouping is undoable',await page.evaluate(()=>studio.canvas.getObjects()[0].type==='group'));
 
   await loadStill();await page.evaluate(()=>{studio.addText('My mark',{fontSize:30,fill:'#ffee00',mfUpper:false});});
-  await page.locator('#parts-open').click();await page.fill('#part-name','Watermark');await page.locator('#part-save').click();await page.waitForSelector('.part-card');
+  await page.locator('.rail-btn[data-panel="stickers"]').click();await page.fill('#part-name','Watermark');await page.locator('#part-save').click();await page.waitForSelector('.part-card');
   check('personal parts are stored with transparent previews',await page.locator('.part-card img').count()===1);
   await page.evaluate(()=>studio.clearLayers());await page.locator('.part-card button',{hasText:'Add'}).first().click();await page.waitForFunction(()=>studio.canvas.getObjects().length===1);check('saved parts reinsert as editable layers',await page.evaluate(()=>studio.selected().text==='My mark'));
   await page.fill('#part-name','Yellow text');await page.locator('#part-style-save').click();await page.waitForFunction(()=>document.querySelectorAll('.part-card').length===2);
-  await page.evaluate(()=>{studio.addText('TARGET');studio.update({fill:'#ff0000'});});await page.locator('.part-card',{hasText:'Yellow text'}).locator('button',{hasText:'Add'}).click();await page.waitForFunction(()=>studio.selected()?.fill==='#ffee00');check('saved style applies to the selected text without changing its content',await page.evaluate(()=>studio.selected().fill==='#ffee00'&&studio.selected().text==='TARGET'));
-  await page.locator('#parts-close').click();await waitForAutosave();await page.reload();await page.evaluate(()=>appReady);await page.waitForFunction(()=>studio.hasMedia);await page.locator('#parts-open').click();await page.waitForFunction(()=>document.querySelectorAll('.part-card').length===2);check('parts library persists after reload',true);
+  await page.evaluate(()=>{studio.addText('TARGET');studio.update({fill:'#ff0000'});});await page.locator('.part-card',{hasText:'Yellow text'}).locator('button',{hasText:/^(Add|Apply)$/}).click();await page.waitForFunction(()=>studio.selected()?.fill==='#ffee00');check('saved style applies to the selected text without changing its content',await page.evaluate(()=>studio.selected().fill==='#ffee00'&&studio.selected().text==='TARGET'));
+  await waitForAutosave();await page.reload();await page.evaluate(()=>appReady);await page.waitForFunction(()=>studio.hasMedia);await page.locator('.rail-btn[data-panel="stickers"]').click();await page.waitForFunction(()=>document.querySelectorAll('.part-card').length===2);check('parts library persists after reload',true);
   await page.evaluate(()=>studio.clearLayers());await page.locator('.part-card',{hasText:'Watermark'}).dragTo(page.locator('.upper-canvas'));await page.waitForFunction(()=>studio.canvas.getObjects().length===1);check('parts can be dragged onto the canvas',await page.evaluate(()=>studio.selected().text==='My mark'));
-  await page.locator('#parts-close').click();
+  
 
-  await page.locator('#versions-open').click();await page.fill('#version-name','First draft');await page.locator('#version-save').click();await page.waitForSelector('.version-card');
+  await openVersions();await page.fill('#version-name','First draft');await page.locator('#version-save').click();await page.waitForSelector('.version-card');
   await page.locator('#editor-apply').click();await page.evaluate(()=>{studio.canvas.setActiveObject(studio.canvas.getObjects()[0]);studio.update({text:'ALTERNATE'});});
-  await page.locator('#versions-open').click();await page.fill('#version-name','Alternate');await page.locator('#version-save').click();await page.waitForFunction(()=>document.querySelectorAll('.version-card').length===2);
+  await openVersions();await page.fill('#version-name','Alternate');await page.locator('#version-save').click();await page.waitForFunction(()=>document.querySelectorAll('.version-card').length===2);
   const v=await page.locator('.version-card').evaluateAll(ns=>ns.map(n=>({id:n.dataset.version,name:n.querySelector('strong').textContent})));
   await page.selectOption('#version-left',v.find(x=>x.name==='First draft').id);await page.selectOption('#version-right',v.find(x=>x.name==='Alternate').id);await page.locator('#versions-compare').click();await page.waitForSelector('#version-compare img');
   check('two named versions compare side by side',await page.locator('#version-compare img').count()===2);
   await page.locator('.version-card',{hasText:'First draft'}).locator('button',{hasText:'Restore'}).click();await page.waitForFunction(()=>!document.querySelector('#editor-dialog').open&&studio.canvas.getObjects()[0].text==='My mark');check('checkpoint restores editable project state',true);
-  await page.locator('#versions-open').click();await page.waitForFunction(()=>document.querySelector('#editor-dialog').open&&document.querySelector('.version-list').textContent.includes('Before restoring'));check('current work is preserved before restoring a checkpoint',/Before restoring/.test(await page.locator('.version-list').textContent()));await page.locator('#editor-apply').click();
-  await waitForAutosave();await page.reload();await page.evaluate(()=>appReady);await page.waitForFunction(()=>studio.hasMedia);await page.locator('#versions-open').click();await page.waitForFunction(()=>document.querySelectorAll('.version-card').length===3);check('checkpoints remain attached to the project after reload',true);check('checkpoint layers restore completely after reload',await page.evaluate(()=>studio.canvas.getObjects()[0]?.text==='My mark'));
-  await page.locator('#editor-apply').click();await page.setViewportSize({width:390,height:844});await page.locator('#parts-open').click();check('parts shelf fits mobile viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.locator('#parts-close').click();await page.locator('#canvas-format').click();check('canvas format form fits mobile viewport',await page.evaluate(()=>document.querySelector('#editor-dialog').scrollWidth<=document.querySelector('#editor-dialog').clientWidth+1));await page.locator('#editor-cancel').click();
+  await openVersions();await page.waitForFunction(()=>document.querySelector('#editor-dialog').open&&document.querySelector('.version-list').textContent.includes('Before restoring'));check('current work is preserved before restoring a checkpoint',/Before restoring/.test(await page.locator('.version-list').textContent()));await page.locator('#editor-apply').click();
+  await waitForAutosave();await page.reload();await page.evaluate(()=>appReady);await page.waitForFunction(()=>studio.hasMedia);await openVersions();await page.waitForFunction(()=>document.querySelectorAll('.version-card').length===3);check('checkpoints remain attached to the project after reload',true);check('checkpoint layers restore completely after reload',await page.evaluate(()=>studio.canvas.getObjects()[0]?.text==='My mark'));
+  await page.locator('#editor-apply').click();await page.setViewportSize({width:390,height:844});await page.locator('.rail-btn[data-panel="stickers"]').click();check('parts shelf fits mobile viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.locator('.rail-btn[data-panel="canvas"]').click();check('canvas panel fits mobile viewport',await page.evaluate(()=>{const p=document.querySelector('.panel.is-on');return p.dataset.panel==='canvas'&&p.scrollWidth<=p.clientWidth+1;}));
   await page.screenshot({path:'tests/shots/14-creative-mobile.png',fullPage:true});
   await page.setViewportSize({width:1440,height:1100});
-  await page.locator('#versions-open').click();await page.waitForFunction(()=>document.querySelector('#editor-dialog').open);
+  await openVersions();await page.waitForFunction(()=>document.querySelector('#editor-dialog').open);
   await page.locator('#versions-compare').click();await page.waitForSelector('#version-compare img');
   await page.screenshot({path:'tests/shots/15-version-compare.png',fullPage:true});await page.locator('#editor-apply').click();
   await loadGif();
@@ -161,9 +162,9 @@ try {
   const strokes=await page.evaluate(()=>studio.canvas.getObjects().length);await page.evaluate(()=>studio.undo());
   check('one undo removes a complete mask stroke without leaving purple artwork',await page.evaluate(n=>studio.canvas.getObjects().length===n-1,strokes));
   await page.evaluate(()=>{studio.canvas.setActiveObject(studio.canvas.getObjects()[0]);studio.setMode('video');studio.update({text:'ZERO',shadow:'rgba(0,0,0,0.5) 2px 2px 4px'});});
-  await page.locator('#parts-open').click();await page.fill('#part-name','Shadow style');await page.locator('#part-style-save').click();await page.waitForFunction(()=>document.querySelector('#part-list').textContent.includes('Shadow style'));
-  await page.evaluate(()=>studio.update({shadow:null}));await page.locator('.part-card',{hasText:'Shadow style'}).locator('button',{hasText:'Add'}).click();await page.waitForFunction(()=>!!studio.selected()?.shadow);
-  check('saved text styles retain editable shadows',await page.evaluate(()=>studio.selected().shadow.blur===4));await page.locator('#parts-close').click();
+  await page.locator('.rail-btn[data-panel="stickers"]').click();await page.fill('#part-name','Shadow style');await page.locator('#part-style-save').click();await page.waitForFunction(()=>document.querySelector('#part-list').textContent.includes('Shadow style'));
+  await page.evaluate(()=>studio.update({shadow:null}));await page.locator('.part-card',{hasText:'Shadow style'}).locator('button',{hasText:/^(Add|Apply)$/}).click();await page.waitForFunction(()=>!!studio.selected()?.shadow);
+  check('saved text styles retain editable shadows',await page.evaluate(()=>studio.selected().shadow.blur===4));
 
   if(errors.length)console.log(errors);check('creative workflows have no uncaught exceptions',errors.length===0);
   console.log(`\n${checks}/${checks} creative checks passed`);

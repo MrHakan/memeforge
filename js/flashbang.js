@@ -75,7 +75,7 @@ export function flashbang() {
   stage.innerHTML = `
     <div class="fb-throw"><div class="fb-hop">${GRENADE}</div></div>
     <div class="fb-burst"></div>
-    <div class="fb-white"><p class="fb-caption mono">next time, look away</p></div>`;
+    <div class="fb-white"><p class="fb-caption">next time, look away</p></div>`;
   document.body.append(stage);
 
   const detonation = setTimeout(bang, 940);

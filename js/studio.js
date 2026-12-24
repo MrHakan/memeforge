@@ -2,11 +2,18 @@
 // that lets you take any of it back.
 
 import * as fabric from '../vendor/fabric.min.mjs';
-import { decodeGif, isGifUrl, loadGif, encodeGif } from './media.js';
-import { loadImage, clamp, uid, fetchBuffer, fileToDataUrl } from './util.js';
+import { decodeGif, isGifUrl, encodeGif } from './media.js';
+import { loadImage, clamp, uid, upper, fetchBuffer, fileToDataUrl } from './util.js';
 
 const MAX_IMAGE_EDGE = 1600;
 const MAX_GIF_EDGE = 720;
+const MAX_FIT_ZOOM = 2; // small GIFs get enlarged on screen, but not into mush
+
+// One colour per kind of layer. The layer list, the timeline and the selection
+// box all use it; css/app.css holds the matching --k-* variables.
+export const KIND_COLORS = {
+  text: '#ffd93b', sticker: '#ff8fc7', shape: '#ff7a45', drawing: '#55d17c', image: '#59b7ff', region: '#b491ff', mask: '#b491ff', group: '#ffffff',
+};
 const FRAME_PROPS = ['left', 'top', 'scaleX', 'scaleY', 'angle', 'opacity', 'visible', 'text', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fill', 'stroke', 'strokeWidth', 'strokeUniform', 'charSpacing', 'lineHeight', 'textAlign', 'flipX', 'flipY', 'width', 'height', 'rx', 'ry', 'skewX', 'skewY', 'originX', 'originY', 'mfUpper', 'shadow', 'mfRegion', 'mfMaskWidth'];
 const emptyPad = () => ({ top: 0, right: 0, bottom: 0, left: 0, color: '#ffffff', unit: 'px' });
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -15,6 +22,7 @@ const EXTRA_PROPS = [
   'mfKind', 'mfUpper', 'mfName', 'selectable', 'evented', 'objectCaching', 'subTargetCheck',
   'lockMovementX', 'lockMovementY', 'lockRotation', 'strokeUniform', 'paintFirst',
   'mfBase', 'mfOverrides', 'mfFrameIds', 'mfStart', 'mfEnd', 'mfCell', 'mfAnimation', 'mfRegion', 'mfMask', 'mfMaskWidth',
+  'mfSlot', 'mfFit',
 ];
 
 export const DEFAULT_ADJUST = {
@@ -46,8 +54,8 @@ export class Studio extends EventTarget {
     this.canvas = new fabric.Canvas(canvasEl, {
       preserveObjectStacking: true,
       backgroundColor: '#ffffff',
-      selectionColor: 'rgba(255,90,31,.12)',
-      selectionBorderColor: '#ff5a1f',
+      selectionColor: 'rgba(255,255,255,.18)',
+      selectionBorderColor: '#ffffff',
       selectionLineWidth: 1,
       fireRightClick: true,
       stopContextMenu: true,
@@ -57,12 +65,14 @@ export class Studio extends EventTarget {
       ...fabric.InteractiveFabricObject.ownDefaults,
       cornerStyle: 'circle',
       cornerColor: '#ffffff',
-      cornerStrokeColor: '#ff5a1f',
-      borderColor: '#ff5a1f',
-      cornerSize: 11,
+      cornerStrokeColor: '#111111',
+      borderColor: '#ffffff',
       transparentCorners: false,
-      padding: 2,
     };
+
+    // Typing on the canvas goes through an invisible textarea. Left to itself it
+    // lands on the page body, where a resize can leave it hanging off the edge.
+    fabric.IText.ownDefaults = { ...fabric.IText.ownDefaults, hiddenTextareaContainer: stageEl.querySelector('.canvas-hold') };
 
     this.media = null;
     this.mediaCanvas = document.createElement('canvas');
@@ -78,7 +88,6 @@ export class Studio extends EventTarget {
     this.scene = null;
     this.editMode = 'video';
     this.applyingFrame = false;
-    this.filterPreset = 'none';
     this.frameAdjust = {};
 
     this.selectedFrameIds = new Set();
@@ -91,8 +100,10 @@ export class Studio extends EventTarget {
     this.past = [];
     this.future = [];
     this.restoring = false;
+    this.quiet = 0;
+    this.fitted = true;
 
-    const bump = (e) => {
+    const bump = (e, merge) => {
       if (e?.target?.type === 'path' && this.canvas.isDrawingMode) return;
       if (!this.restoring && !this.applyingFrame && e?.target) {
         if (e.target.type === 'activeselection') {
@@ -100,12 +111,11 @@ export class Studio extends EventTarget {
           for (const obj of objects) this.rememberObject(obj);
         } else this.rememberObject(e.target);
       }
-      this.commit();
+      this.commit(merge);
     };
-    this.canvas.on('object:added', bump);
+    this.canvas.on('object:added', (e) => bump(e));
     this.canvas.on('object:removed', () => this.commit());
     this.canvas.on('object:moving', (e) => this.snapObject(e.target));
-    if (matchMedia('(pointer: coarse)').matches) fabric.InteractiveFabricObject.ownDefaults.touchCornerSize = 28;
     this.canvas.on('object:modified', (e) => { bump(e); this.applyFrame(); this.paintMedia(); });
     this.canvas.on('path:created', ({ path }) => {
       path.mfKind = this.maskDrawing ? 'mask' : 'drawing'; path.mfName = this.maskDrawing ? 'Brush mask' : 'Drawing';
@@ -119,14 +129,42 @@ export class Studio extends EventTarget {
     this.canvas.on('text:changed', (e) => {
       this.applyCase(e.target);
       this.emit('layers');
-      bump(e);
+      bump(e, 'typing');
     });
+    // One visit to a text layer is one step to undo.
+    this.canvas.on('text:editing:entered', () => { this.lastMerge = null; });
     for (const evt of ['selection:created', 'selection:updated', 'selection:cleared']) {
-      this.canvas.on(evt, () => this.emit('selection'));
+      this.canvas.on(evt, () => { this.tintSelection(); this.emit('selection'); });
     }
 
-    this.onResize = () => this.fit();
-    window.addEventListener('resize', this.onResize);
+    // Panels, sheets and the timeline all change the room the canvas has.
+    this.resizer = new ResizeObserver(() => { if (this.fitted) this.fit(); });
+    this.resizer.observe(stageEl);
+  }
+
+  /** Outline the selected layer in the colour of its kind. */
+  tintSelection() {
+    const obj = this.canvas.getActiveObject();
+    if (!obj) return;
+    const color = KIND_COLORS[obj.type === 'activeselection' ? 'group' : obj.mfKind] || KIND_COLORS.group;
+    // Handles are drawn in canvas pixels. Undo the zoom so they stay one size.
+    const px = 1 / this.displayScale;
+    obj.set({ borderColor: color, cornerColor: color, cornerSize: 12 * px, touchCornerSize: 30 * px, borderScaleFactor: 2 * px, padding: 3 * px });
+    if (obj.controls.mtr) obj.controls.mtr.offsetY = -26 * px;
+    obj.setCoords();
+  }
+
+  /** Run several edits as one step in the history. */
+  batch(action, merge) {
+    this.quiet += 1;
+    let result;
+    try { result = action(); } finally { this.quiet -= 1; }
+    this.applyFrame();
+    this.paintMedia();
+    this.commit(merge);
+    this.emit('layers');
+    this.emit('selection');
+    return result;
   }
 
   emit(name, detail) {
@@ -171,6 +209,7 @@ export class Studio extends EventTarget {
     }
     this.setDrawing('none');
     this.stop();
+    this.editMode = 'video'; // the frames that were selected are gone
     this.crop = null;
     this.collage = null;
     this.scene = null;
@@ -288,7 +327,6 @@ export class Studio extends EventTarget {
 
   previewAdjust(patch) {
     if (this.isAnimated && this.editMode === 'frame') {
-      const id = this.media.frames[this.frameIndex].id;
       for (const id of this.editingFrameIds()) this.frameAdjust[id] = { ...this.frameAdjust[id], ...patch };
     } else {
       Object.assign(this.adjust, patch);
@@ -537,6 +575,9 @@ export class Studio extends EventTarget {
     } else if (action === 'fps') {
       const fps = clamp(Number(value) || 24, 1, 100);
       frames.forEach((frame) => { frame.delay = 1000 / fps; });
+    } else if (action === 'speed') {
+      // Scales every delay, so a GIF with uneven timing keeps its rhythm.
+      frames.forEach((frame) => { frame.delay = clamp(frame.delay / (Number(value) || 1), 10, 10000); });
     } else if (action === 'reverse') frames.reverse();
     else if (action === 'duplicate') {
       if (frames.length >= 1200) throw new Error('A project supports at most 1200 frames.');
@@ -573,7 +614,9 @@ export class Studio extends EventTarget {
     const frames = this.media.frames;
     start = clamp(Number(start), 0, frames.length - 1);
     end = clamp(Number(end), start, frames.length - 1);
-    obj.mfFrameIds = frames.slice(start, end + 1).map((f) => f.id);
+    // Every frame means "always", so frames added later count too.
+    if (start === 0 && end === frames.length - 1) delete obj.mfFrameIds;
+    else obj.mfFrameIds = frames.slice(start, end + 1).map((f) => f.id);
     delete obj.mfStart;
     delete obj.mfEnd;
     this.applyFrame();
@@ -604,8 +647,8 @@ export class Studio extends EventTarget {
     this.past = [];
     this.future = [];
     this.displayScale = 1;
-    this.pan = { x: 0, y: 0 };
-    this.stageEl.querySelector('.bench').style.transform = '';
+    this.fitted = true;
+    this.panTo(0, 0);
     for (const event of ['media', 'layers', 'selection', 'history', 'timeline', 'adjust', 'view']) this.emit(event);
   }
 
@@ -651,8 +694,10 @@ export class Studio extends EventTarget {
 
   zoom(scale) {
     if (!this.media) return;
+    this.fitted = false;
     this.displayScale = clamp(scale, 0.1, 5);
     this.canvas.setDimensions({ width: `${Math.round(this.canvas.width * this.displayScale)}px`, height: `${Math.round(this.canvas.height * this.displayScale)}px` }, { cssOnly: true });
+    this.tintSelection();
     this.emit('view');
   }
 
@@ -663,8 +708,8 @@ export class Studio extends EventTarget {
   }
 
   applyCase(obj) {
-    if (obj?.mfUpper && obj.text && obj.text !== obj.text.toUpperCase()) {
-      obj.set('text', obj.text.toUpperCase());
+    if (obj?.mfUpper && obj.text && obj.text !== upper(obj.text)) {
+      obj.set('text', upper(obj.text));
     }
   }
 
@@ -697,33 +742,6 @@ export class Studio extends EventTarget {
     this.canvas.requestRenderAll();
     this.emit('layers');
     return box;
-  }
-
-  addClassicText() {
-    const size = this.baseFontSize();
-    const padPx = this.paddingPixels.top;
-    const wasRestoring = this.restoring;
-    this.restoring = true;
-    const top = this.addText('Top text', {
-      fontSize: size,
-      top: padPx ? padPx / 2 : size * 0.85,
-      originY: 'center',
-      fill: padPx ? '#111111' : '#ffffff',
-      stroke: padPx ? '' : '#000000',
-      strokeWidth: padPx ? 0 : Math.max(1, size * 0.08),
-      fontFamily: padPx ? 'Archivo' : 'Impact',
-    });
-    const bottom = this.addText('Bottom text', {
-      fontSize: size,
-      top: this.canvas.height - size * 0.85,
-      originY: 'center',
-    });
-    this.restoring = wasRestoring;
-    for (const obj of [top, bottom]) this.rememberObject(obj);
-    this.commit();
-    this.canvas.setActiveObject(top);
-    this.emit('layers');
-    return [top, bottom];
   }
 
   addSticker(char) {
@@ -804,7 +822,7 @@ export class Studio extends EventTarget {
     if (this.isAnimated) this.pause();
     obj.set(props);
     if (props.mfUpper !== undefined && obj.text) {
-      obj.set('text', props.mfUpper ? obj.text.toUpperCase() : obj.text);
+      obj.set('text', props.mfUpper ? upper(obj.text) : obj.text);
     }
     this.rememberObject(obj, Object.keys(props).concat('mfUpper' in props ? ['text'] : []));
     this.applyFrame();
@@ -841,6 +859,7 @@ export class Studio extends EventTarget {
     delete copy.mfBase;
     delete copy.mfOverrides;
     delete copy.mfFrameIds;
+    delete copy.mfSlot;
     this.canvas.add(copy);
     this.canvas.setActiveObject(copy);
     this.emit('layers');
@@ -868,40 +887,56 @@ export class Studio extends EventTarget {
   }
 
   clearLayers() {
-    const wasRestoring = this.restoring;
-    this.restoring = true;
-    this.canvas.remove(...this.canvas.getObjects());
-    this.restoring = wasRestoring;
-    this.commit();
     this.canvas.discardActiveObject();
-    this.emit('layers');
+    this.batch(() => this.canvas.remove(...this.canvas.getObjects()));
   }
 
   /* ---------------- view ---------------- */
 
   fit() {
-    if (!this.media || !this.stageEl) return;
+    if (!this.media || !this.stageEl?.clientWidth) return;
     const styles = getComputedStyle(this.stageEl);
-    const padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight) + 30;
-    const padY = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom) + 30;
-    const availableW = Math.max(160, this.stageEl.clientWidth - padX);
-    const availableH = Math.max(160, this.stageEl.clientHeight - padY);
-    const scale = Math.min(availableW / this.canvas.width, availableH / this.canvas.height, 1.4);
-    this.pan = { x: 0, y: 0 };
-    this.stageEl.querySelector('.bench').style.transform = '';
+    const availableW = Math.max(80, this.stageEl.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight));
+    const availableH = Math.max(80, this.stageEl.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom));
+    const scale = Math.min(availableW / this.canvas.width, availableH / this.canvas.height, MAX_FIT_ZOOM);
+    this.panTo(0, 0);
+    this.fitted = true;
     this.displayScale = scale;
     this.canvas.setDimensions(
       { width: `${Math.round(this.canvas.width * scale)}px`, height: `${Math.round(this.canvas.height * scale)}px` },
       { cssOnly: true },
     );
+    this.tintSelection();
     this.emit('view');
+  }
+
+  panTo(x, y) {
+    this.pan = { x, y };
+    this.stageEl.querySelector('.bench').style.transform = x || y ? `translate(${x}px, ${y}px)` : '';
+  }
+
+  /** Text was measured before its font arrived. Measure it again. */
+  remeasure() {
+    fabric.cache.clearFontCache();
+    for (const obj of this.walkObjects()) if (obj.text != null) { obj.initDimensions(); obj.setCoords(); }
+    this.canvas.requestRenderAll();
   }
 
   /* ---------------- history ---------------- */
 
+  /** Layers as plain data. Fabric locks text while it is being typed into;
+   *  that lock must not end up in the history or in a saved project. */
+  serializeLayers() {
+    const { objects } = this.canvas.toObject(EXTRA_PROPS);
+    const active = this.canvas.getActiveObject();
+    const data = active?.isEditing && objects[this.canvas.getObjects().indexOf(active)];
+    if (data) for (const key of ['selectable', 'lockMovementX', 'lockMovementY']) if (key in (active._savedProps || {})) data[key] = active._savedProps[key];
+    return objects;
+  }
+
   snapshot() {
     return JSON.stringify({
-      objects: this.canvas.toObject(EXTRA_PROPS).objects,
+      objects: this.serializeLayers(),
       adjust: this.adjust,
       pad: this.pad,
       preset: this.filterPreset,
@@ -913,10 +948,13 @@ export class Studio extends EventTarget {
     });
   }
 
-  commit() {
-    if (this.restoring || !this.media || this.applyingFrame) return;
+  /** Record a step. Consecutive steps with the same `merge` key become one. */
+  commit(merge = null) {
+    if (this.restoring || this.quiet || !this.media || this.applyingFrame) return;
     const snap = this.snapshot();
     if (this.past.at(-1) === snap) return;
+    if (merge && merge === this.lastMerge && this.past.length > 1) this.past.pop();
+    this.lastMerge = merge;
     this.past.push(snap);
     if (this.past.length > 60) this.past.shift();
     this.future.length = 0;
@@ -965,6 +1003,7 @@ export class Studio extends EventTarget {
 
   async undo() {
     if (!this.canUndo) return;
+    this.lastMerge = null;
     this.historyBusy = true;
     this.emit('history');
     try {
@@ -1228,12 +1267,13 @@ export class Studio extends EventTarget {
   }
 
   setDrawing(kind, color = '#ff2d2d', width = 8) {
-    this.pause(); this.maskDrawing = null; this.canvas.isDrawingMode = kind !== 'none';
+    this.pause(); this.maskDrawing = null; this.tool = kind; this.canvas.isDrawingMode = kind !== 'none';
     if (kind !== 'none') {
       this.canvas.freeDrawingBrush = new fabric.PencilBrush(this.canvas);
       this.canvas.freeDrawingBrush.color = kind === 'highlight' ? color + '66' : color;
       this.canvas.freeDrawingBrush.width = clamp(Number(width) || 8, 1, 100);
     }
+    this.emit('tool');
   }
 
   *walkObjects(objects = this.canvas.getObjects()) {
@@ -1283,7 +1323,8 @@ export class Studio extends EventTarget {
 
   setMaskDrawing(config, width = 24) {
     this.setDrawing('pen', '#8b5cf6', width);
-    this.maskDrawing = { ...config }; this.canvas.freeDrawingBrush.color = '#8b5cf680';
+    this.tool = 'mask'; this.maskDrawing = { ...config }; this.canvas.freeDrawingBrush.color = '#8b5cf680';
+    this.emit('tool');
   }
 
   loopFrames({ pingpong = false, hold = 0, transition = 0, delay = 40 } = {}) {
@@ -1407,7 +1448,7 @@ export class Studio extends EventTarget {
   }
 
   destroy() {
-    window.removeEventListener('resize', this.onResize);
+    this.resizer.disconnect();
     this.pause();
     this.canvas.dispose();
   }

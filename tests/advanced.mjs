@@ -15,7 +15,7 @@ try {
     if (r.request().url().includes('api.memegen.link')) return r.fulfill({ json: [] });
     return r.abort();
   });
-  await page.goto(BASE); await page.waitForFunction(() => window.advanced);
+  await page.goto(BASE); await page.waitForFunction(() => window.gifTools);
   const gif64 = await page.evaluate(async () => {
     const { encodeGif } = await import('./js/media.js');
     const c = document.createElement('canvas'); c.width = 240; c.height = 180; const ctx = c.getContext('2d');
@@ -44,7 +44,7 @@ try {
   }));
   await page.evaluate(() => studio.update({ text: 'UPDATED', left: 60 }));
   check('batch text and position overrides are saved per frame', await page.evaluate(() => [1, 2, 3].every((i) => studio.selected().mfOverrides[studio.media.frames[i].id]?.left === 60)));
-  await page.fill('#frame-delay', '150'); await page.locator('#selected-delay').click();
+  await page.fill('#frame-delay', '150'); await page.locator('#frame-delay').press('Tab');
   check('selected delay preserves unselected timing', await page.evaluate(() => studio.media.frames[0].delay === 120 && studio.media.frames[2].delay === 150 && studio.duration === 810));
   await page.locator('#selected-delete').click();
   check('delete selected frames handles non-current selection', await page.evaluate(() => studio.media.frames.length === 3));
@@ -77,7 +77,7 @@ try {
   await page.evaluate(() => studio.undo());
   await page.evaluate(() => studio.seek(2));
   const beforeOnion = await page.evaluate(async () => [...new Uint8Array(await (await studio.toBlob()).arrayBuffer())].join(','));
-  await page.locator('#onion-toggle').check();
+  await page.locator('#onion-toggle').click();
   check('onion skin shows adjacent frames while editing', await page.locator('.onion-overlay').isVisible());
   const afterOnion = await page.evaluate(async () => [...new Uint8Array(await (await studio.toBlob()).arrayBuffer())].join(','));
   check('onion skin never appears in exports', beforeOnion === afterOnion);
@@ -109,18 +109,18 @@ try {
   check('regional effect follows frame visibility', regionPixels.visible === false && regionPixels.a.join() !== regionPixels.b.join());
   await page.evaluate(() => { studio.seek(2); studio.addRegion('blur', 8); });
   check('regional blur is an editable layer', await page.evaluate(() => studio.selected().mfRegion.kind === 'blur'));
-  await page.locator('#drawing-open').click(); await page.selectOption('#draw-kind', 'pen'); await page.locator('#editor-apply').click();
+  await page.locator('.rail-btn[data-panel="draw"]').click(); await page.locator('[data-draw="pen"]').click();
   const canvas = await page.locator('.upper-canvas').boundingBox();
   await page.mouse.move(canvas.x + 15, canvas.y + 15); await page.mouse.down(); await page.mouse.move(canvas.x + 100, canvas.y + 60, { steps: 8 }); await page.mouse.up();
   check('pen creates editable drawing paths', await page.evaluate(() => studio.canvas.getObjects().some((o) => o.mfKind === 'drawing' && o.mfFrameIds.length === 1)));
   await page.locator('#drawing-stop').click(); check('finish drawing restores selection tool', await page.evaluate(() => !studio.canvas.isDrawingMode));
-  await page.locator('#drawing-open').click(); await page.selectOption('#draw-kind', 'highlight'); await page.locator('#editor-apply').click();
+  await page.locator('[data-draw="highlight"]').click();
   check('highlighter uses a translucent brush', await page.evaluate(() => studio.canvas.freeDrawingBrush.color.endsWith('66')));
   await page.locator('#drawing-stop').click();
-  await page.locator('#drawing-open').click(); await page.selectOption('#draw-kind', 'bubble'); await page.locator('#editor-apply').click();
+  await page.locator('.rail-btn[data-panel="stickers"]').click(); await page.locator('[data-shape="bubble"]').click();
   check('speech bubble is an editable vector layer', await page.evaluate(() => studio.selected().mfName === 'bubble'));
 
-  await page.evaluate(async (base) => { studio.clearLayers(); await loadMedia({ src: base + '/tests/fixtures/sample.png', name: 'Drake Hotline Bling', source: 'upload' }); advanced.captionLayout('auto', studio.media.name); }, BASE);
+  await page.evaluate(async (base) => { studio.clearLayers(); await loadMedia({ src: base + '/tests/fixtures/sample.png', name: 'Drake Hotline Bling', source: 'upload' }); captions.place((await import('./js/captions.js')).findLayout(studio.media.name)); }, BASE);
   check('smart captions occupy template-specific panels', await page.evaluate(() => { const [a, b] = studio.canvas.getObjects(); return a.left === studio.canvas.width * 0.75 && a.top < b.top; }));
   await page.locator('#project-menu-btn').click(); await page.locator('#template-save').click();
   await page.waitForFunction(() => document.querySelector('#template-grid').textContent.includes('Drake'));
@@ -128,7 +128,7 @@ try {
   await page.locator('#template-grid .tile', { hasText: 'Drake' }).first().click();
   await page.waitForFunction(() => studio.canvas.getObjects().length === 2);
   check('personal templates restore editable text layers', await page.evaluate(() => studio.canvas.getObjects().every((o) => o.type === 'textbox')));
-  await page.locator('#caption-layout').click(); await page.selectOption('#caption-kind', 'outside'); await page.locator('#editor-apply').click();
+  await page.locator('.rail-btn[data-panel="text"]').click(); await page.locator('[data-layout="strip"]').click();
   check('outside caption layout creates padding and editable text', await page.evaluate(() => studio.pad.top > 0 && studio.selected().top === studio.paddingPixels.top / 2));
 
   await load(); await page.evaluate(() => { studio.setPad({ top: 0, bottom: 0, left: 0, right: 0 }); studio.clearLayers(); });
@@ -147,20 +147,20 @@ try {
     return { count: gif.frames.length, first: gif.frames[0].delay, duration: gif.frames.reduce((n, f) => n + f.delay, 0) };
   });
   check('identical rendered frames merge with accumulated delay', merged.count === 6 && merged.first === 360 && merged.duration === 960);
-  await page.locator('#optimize-open').click(); await page.fill('#output-target', '0.1'); await page.selectOption('#output-colors', '64'); await page.locator('#output-generate').click();
+  await page.locator('#export-btn').click(); await page.locator('[data-export="gif"]').click(); await page.locator('#editor-dialog summary').click(); await page.fill('#output-target', '0.1'); await page.selectOption('#output-colors', '64'); await page.locator('#output-generate').click();
   await page.waitForFunction(() => document.querySelector('#output-preview').getAttribute('src')?.startsWith('blob:'), null, { timeout: 60000 });
   check('output preview reports actual size and target result', /KB.*Target reached/.test(await page.locator('#output-info').textContent()));
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#editor-apply').click()]);
   check('preview downloads the exact encoded result', readFileSync(await download.path()).subarray(0, 3).toString() === 'GIF');
-  await page.locator('#caption-layout').click(); await page.selectOption('#caption-kind', 'outside'); await page.locator('#editor-apply').click();
+  await page.locator('.rail-btn[data-panel="text"]').click(); await page.locator('[data-layout="strip"]').click();
   check('output dialog cleanup leaves subsequent forms usable', await page.evaluate(() => studio.pad.top > 0));
 
   const gifBytes = Buffer.from(gif64, 'base64');
-  await page.locator('#merge-gifs').click(); await page.setInputFiles('#combine-files', [{ name: 'one.gif', mimeType: 'image/gif', buffer: gifBytes }, { name: 'two.gif', mimeType: 'image/gif', buffer: gifBytes }]);
+  await page.locator('.rail-btn[data-panel="gifs"]').click(); await page.locator('#merge-gifs').click(); await page.setInputFiles('#combine-files', [{ name: 'one.gif', mimeType: 'image/gif', buffer: gifBytes }, { name: 'two.gif', mimeType: 'image/gif', buffer: gifBytes }]);
   await page.fill('#combine-width', '120'); await page.locator('#editor-apply').click();
   await page.waitForFunction(() => !document.querySelector('#editor-dialog').open && studio.media.frames.length === 12, null, { timeout: 60000 });
   check('sequential GIF import preserves both clips and timing', await page.evaluate(() => studio.duration === 1440));
-  await page.locator('#merge-gifs').click(); await page.setInputFiles('#combine-files', [{ name: 'one.gif', mimeType: 'image/gif', buffer: gifBytes }, { name: 'two.gif', mimeType: 'image/gif', buffer: gifBytes }]);
+  await page.locator('.rail-btn[data-panel="gifs"]').click(); await page.locator('#merge-gifs').click(); await page.setInputFiles('#combine-files', [{ name: 'one.gif', mimeType: 'image/gif', buffer: gifBytes }, { name: 'two.gif', mimeType: 'image/gif', buffer: gifBytes }]);
   await page.selectOption('#combine-mode', 'parallel'); await page.fill('#combine-width', '120'); await page.locator('#editor-apply').click();
   await page.waitForFunction(() => !document.querySelector('#editor-dialog').open && studio.media.frames.length === 6, null, { timeout: 60000 });
   check('parallel GIF import shares a timeline and fits side by side', await page.evaluate(() => studio.duration === 720 && studio.media.width === 120 && studio.media.height === 45));
@@ -182,6 +182,7 @@ try {
   await page.evaluate(() => studio.seek(0));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { studio.addText('Mobile'); studio.emit('layers'); });
+  await page.locator('#timeline-expand').click();
   await page.waitForSelector('.track-bar');
   check('creative toolbar and timeline fit mobile width', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await page.screenshot({ path: 'tests/shots/12-advanced-mobile.png', fullPage: true });

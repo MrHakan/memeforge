@@ -60,12 +60,12 @@ try {
   check('center alignment uses object bounds', await page.evaluate(() => {
     const b = studio.selected().getBoundingRect(); return Math.abs(b.left + b.width / 2 - studio.canvas.width / 2) < 0.01 && Math.abs(b.top + b.height / 2 - studio.canvas.height / 2) < 0.01;
   }));
-  await page.locator('[data-panel="adjust"].rail-btn').click();
+  await page.locator('[data-panel="canvas"].rail-btn').click();
   for (const [key, value] of [['top', 10], ['right', 20], ['bottom', 30], ['left', 40]]) {
     await page.locator(`#pad-${key}`).evaluate((node, val) => { node.value = val; node.dispatchEvent(new Event('input', { bubbles: true })); node.dispatchEvent(new Event('change', { bubbles: true })); }, value);
   }
   check('four-side padding increases output geometry in pixels', await page.evaluate(() => studio.canvas.width === 700 && studio.canvas.height === 520));
-  await page.locator('#crop-open').click();
+  await page.locator('[data-panel="canvas"].rail-btn').click(); await page.locator('#crop-open').click();
   await page.fill('#crop-x', '20'); await page.fill('#crop-y', '30'); await page.fill('#crop-width', '320'); await page.fill('#crop-height', '200');
   await page.locator('#editor-apply').click();
   check('crop combines correctly with padding', await page.evaluate(() => studio.canvas.width === 380 && studio.canvas.height === 240));
@@ -128,7 +128,7 @@ try {
   await page.locator('#timeline-play').click();
   check('extensionless GIF URL is detected and all frames kept', await page.evaluate(() => studio.media.src.startsWith('data:image/gif') && studio.media.frames.length === 120));
   await page.evaluate(() => studio.clearLayers());
-  await page.fill('#gif-fps', '24'); await page.locator('#fps-apply').click();
+  await page.locator('#speed-open').click(); await page.fill('#gif-fps', '24'); await page.locator('#fps-apply').click();
   check('120 frames at 24 fps produce a five-second timeline', await page.evaluate(() => Math.abs(studio.duration - 5000) < 0.001));
   await page.locator('#mode-frame').click();
   await page.fill('#frame-number', '2'); await page.locator('#frame-number').press('Tab');
@@ -187,7 +187,7 @@ try {
 
   const exportGif = async () => {
     await page.locator('#export-btn').click();
-    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), (async () => { await page.locator('[data-export="gif"]').click(); await page.locator('#output-merge').uncheck(); await page.locator('#output-generate').click(); await page.locator('#editor-apply').click({ timeout: 60000 }); })()]);
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), (async () => { await page.locator('[data-export="gif"]').click(); await page.locator('#editor-dialog summary').click(); await page.locator('#output-merge').uncheck(); await page.locator('#output-generate').click(); await page.locator('#editor-apply').click({ timeout: 60000 }); })()]);
     const buffer = readFileSync(await download.path());
     return page.evaluate(async (base64) => {
       const { decodeGif } = await import('./js/media.js');
@@ -204,14 +204,14 @@ try {
   await page.evaluate(() => { for (let i = 0; i < 10; i++) studio.editFrames('duplicate'); });
   const long = await exportGif();
   check('GIF exports beyond the old 120-frame cap', long.count === 130);
-  await page.fill('#trim-start', '3'); await page.fill('#trim-end', '10'); await page.locator('#frames-trim').click();
+  await page.locator('#trim-open').click(); await page.fill('#trim-start', '3'); await page.fill('#trim-end', '10'); await page.locator('#frames-trim').click();
   check('timeline trim keeps the requested range', await page.evaluate(() => studio.media.frames.length === 8));
   await page.screenshot({ path: join(shots, '09-frame-editor.png') });
-  await page.fill('#time-start', '0.05'); await page.fill('#time-end', '0.20'); await page.locator('#time-trim').click();
+  await page.locator('#trim-open').click(); await page.fill('#time-start', '0.05'); await page.fill('#time-end', '0.20'); await page.locator('#time-trim').click();
   check('video mode trims using seconds', await page.evaluate(() => studio.media.frames.length === 4));
   await page.evaluate(() => studio.undo());
 
-  await page.locator('#collage-open').click();
+  await page.locator('[data-panel="canvas"].rail-btn').click(); await page.locator('#collage-open').click();
   await page.selectOption('#collage-layout', '2x2');
   await page.fill('#collage-width', '800'); await page.fill('#collage-height', '600');
   await page.fill('#collage-gap', '10'); await page.fill('#collage-margin', '20');

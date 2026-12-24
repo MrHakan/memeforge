@@ -84,7 +84,7 @@ try {
   await page.evaluate(()=>studio.undo());
   check('apply-to-all is undoable',await page.evaluate(()=>{studio.seek(0);return studio.canvas.getObjects()[0].text==='FIRST';}));
   await page.evaluate(()=>{studio.setMode('frame');studio.seek(1);studio.canvas.setActiveObject(studio.canvas.getObjects()[1]);});
-  await page.locator('#layer-all-frames').click();
+  await page.locator('#inspector-all-frames').click();
   check('a frame-only layer becomes visible everywhere',await page.evaluate(()=>[0,1,2].every(i=>{studio.seek(i);return studio.canvas.getObjects()[1].visible;})));
   const project=await page.evaluate(()=>studio.toProject());await page.evaluate(async p=>studio.fromProject(p),project);
   check('global layer state survives project reopening',await page.evaluate(()=>{studio.seek(0);return studio.canvas.getObjects()[1].text==='UNCHANGED'&&studio.canvas.getObjects()[1].visible;}));
