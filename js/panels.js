@@ -360,7 +360,7 @@ export class Panels {
   wireAdjust() {
     this.adjustInputs = {};
     $('#adjust-sliders').replaceChildren(...ADJUSTMENTS.map(([key, label, min, max, step, unit]) => {
-      const out = el('output', { text: `${DEFAULT_ADJUST[key]}${unit}` });
+      const out = el('b', { class: 'value', text: `${DEFAULT_ADJUST[key]}${unit}` });
       const input = el('input', {
         type: 'range', min, max, step, value: DEFAULT_ADJUST[key],
         onInput: (e) => {
@@ -439,7 +439,7 @@ export class Panels {
     });
 
     $('#padding-sides').replaceChildren(...SIDES.map((side) => {
-      const out = el('output', { id: `pad-${side}-out`, text: '0px' });
+      const out = el('b', { class: 'value', id: `pad-${side}-out`, text: '0px' });
       return el('label', { class: 'field' }, [
         el('span', {}, [side[0].toUpperCase() + side.slice(1), out]),
         el('input', {

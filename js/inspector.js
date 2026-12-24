@@ -25,7 +25,8 @@ function field(label, control) {
 }
 
 function slider(label, { min, max, step = 1, value, format = (v) => v, onInput, onDone }) {
-  const out = el('output', { text: format(value) });
+  // Not an <output>: inside a label it would take the label for itself.
+  const out = el('b', { class: 'value', text: format(value) });
   return el('label', { class: 'field' }, [
     el('span', {}, [label, out]),
     el('input', {

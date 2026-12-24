@@ -241,7 +241,7 @@
         <button class="tool" type="button" data-draw="highlight" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#highlighter"/></svg><span>Marker</span></button>
       </div>
       <div class="field"><span>Color</span><div class="row"><input type="color" id="draw-color" value="#ff2d2d" aria-label="Pen color"><div class="swatches" id="draw-swatches"></div></div></div>
-      <label class="field"><span>Thickness <output id="draw-width-out">8px</output></span><input type="range" id="draw-width" min="1" max="100" value="8"></label>
+      <label class="field"><span>Thickness <b class="value" id="draw-width-out">8px</b></span><input type="range" id="draw-width" min="1" max="100" value="8"></label>
       <h3>Hide or change part of the picture</h3>
       <div class="shape-row">
         <button class="tool" type="button" id="region-add"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#box"/></svg><span>As a box</span></button>
@@ -252,10 +252,10 @@
         <button type="button" data-kind="pixelate" aria-pressed="false">Pixelate</button>
         <button type="button" data-kind="filter" aria-pressed="false">Color</button>
       </div>
-      <label class="field"><span>Brush size <output id="mask-width-out">32px</output></span><input type="range" id="mask-width" min="1" max="100" value="32"></label>
-      <label class="field" data-for="blur pixelate"><span>Strength <output id="mask-strength-out">12</output></span><input type="range" id="mask-strength" min="1" max="100" value="12"></label>
-      <label class="field" data-for="filter"><span>Saturation <output id="mask-saturate-out">0%</output></span><input type="range" id="mask-saturate" min="0" max="400" value="0"></label>
-      <label class="field" data-for="filter"><span>Contrast <output id="mask-contrast-out">100%</output></span><input type="range" id="mask-contrast" min="0" max="300" value="100"></label>
+      <label class="field"><span>Brush size <b class="value" id="mask-width-out">32px</b></span><input type="range" id="mask-width" min="1" max="100" value="32"></label>
+      <label class="field" data-for="blur pixelate"><span>Strength <b class="value" id="mask-strength-out">12</b></span><input type="range" id="mask-strength" min="1" max="100" value="12"></label>
+      <label class="field" data-for="filter"><span>Saturation <b class="value" id="mask-saturate-out">0%</b></span><input type="range" id="mask-saturate" min="0" max="400" value="0"></label>
+      <label class="field" data-for="filter"><span>Contrast <b class="value" id="mask-contrast-out">100%</b></span><input type="range" id="mask-contrast" min="0" max="300" value="100"></label>
       <p class="hint">Every stroke and box is a layer. Select one to move it or change its effect.</p>
     </div>
 

@@ -297,6 +297,16 @@ async function shell() {
   await page.locator('#speed-open').click();
   await page.locator('[data-speed="2"]').click();
   check('changing speed keeps an uneven rhythm', await page.evaluate((d) => studio.duration === d / 2 && studio.media.frames[0].delay === 100, duration));
+  const nameless = await page.evaluate(() => {
+    studio.canvas.setActiveObject(studio.canvas.getObjects()[0]);
+    inspector.render();
+    for (const node of document.querySelectorAll('.panel, details')) { node.classList.add('is-on'); node.open = true; }
+    return [...document.querySelectorAll('button, input:not([hidden]), select, textarea, [role=slider]')]
+      .filter((e) => !(e.getAttribute('aria-label') || [...(e.labels || [])].map((l) => l.textContent).join('') || (e.tagName === 'BUTTON' && e.textContent)).trim())
+      .map((e) => e.outerHTML.slice(0, 90));
+  });
+  if (nameless.length) console.log(nameless);
+  check('every control has a name', nameless.length === 0);
   check('no uncaught exceptions in the shell', page.errors.length === 0);
   await page.context().close();
 }
