@@ -46,6 +46,15 @@ const FALLBACK_FAMILIES = [
   ['Archivo Black', 'sans-serif'], ['Anton SC', 'display'], ['Teko', 'sans-serif'],
 ];
 
+// Fonts arrive in unicode slices. A canvas only paints slices that are already
+// loaded, so ask for one letter from each: "ğ" pulls in the extended Latin file.
+const SAMPLE = 'Ağ';
+
+/** The bundled faces the canvas draws with. Fetch them before the first paint. */
+export const warmFonts = () => Promise.allSettled(
+  ['Impact', 'Archivo', 'Plex Mono'].map((family) => document.fonts.load(`400 40px "${family}"`, SAMPLE)),
+);
+
 let catalogue = [];
 let catalogueSource = 'bundled';
 const loaded = new Set(CORE_FONTS.map((f) => f.family));
@@ -139,8 +148,8 @@ export function loadFont(family, weights = '400;700') {
     try {
       await Promise.race([
         Promise.all([
-          document.fonts.load(`400 40px "${family}"`),
-          document.fonts.load(`700 40px "${family}"`),
+          document.fonts.load(`400 40px "${family}"`, SAMPLE),
+          document.fonts.load(`700 40px "${family}"`, SAMPLE),
         ]),
         new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000)),
       ]);

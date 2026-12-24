@@ -1,7 +1,6 @@
 // GIF decoding (gifuct-js) and encoding (gif.js), plus media normalisation.
 
 import gifuct from '../vendor/gifuct.mjs';
-import { fetchBuffer } from './util.js';
 
 const { parseGIF, decompressFrames } = gifuct;
 
@@ -64,10 +63,6 @@ export function decodeGif(buffer) {
   }
 
   return { width, height, frames };
-}
-
-export async function loadGif(url) {
-  return decodeGif(await fetchBuffer(url));
 }
 
 let encoderReady;

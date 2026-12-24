@@ -5,9 +5,10 @@
 // hours, so one dead API never empties the library.
 
 import Fuse from '../vendor/fuse.min.mjs';
-import { fetchJson } from './util.js';
+import { debounce, fetchJson } from './util.js';
 import { cacheGet, cacheSet, getRecents } from './store.js';
 
+const TEMPLATE_KEY = 'templates.v2';
 const TEMPLATE_TTL = 6 * 3600 * 1000;
 const TRENDING_TTL = 15 * 60 * 1000;
 
@@ -42,6 +43,7 @@ async function memegen() {
       name: t.name,
       url: t.blank,
       boxes: t.lines || 2,
+      example: t.example?.text?.filter(Boolean).length ? t.example.text : null,
       source: 'memegen',
       keywords: [t.name, ...(t.keywords || [])].join(' '),
     }));
@@ -49,7 +51,7 @@ async function memegen() {
 
 /** Load the template library. Resolves even when every network call fails. */
 export async function loadTemplates({ force = false } = {}) {
-  const cached = force ? null : await cacheGet('templates', TEMPLATE_TTL);
+  const cached = force ? null : await cacheGet(TEMPLATE_KEY, TEMPLATE_TTL);
   if (cached?.length) {
     templates = cached;
     notes = [];
@@ -67,17 +69,29 @@ export async function loadTemplates({ force = false } = {}) {
     else notes.push(`${names[i]} is not answering right now.`);
   });
 
-  const seen = new Set();
-  templates = merged.filter((t) => {
+  // Imgflip comes first and knows sizes; Memegen knows how each one is used.
+  const byName = new Map();
+  for (const t of merged) {
     const key = t.name.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+    const first = byName.get(key);
+    if (!first) byName.set(key, t);
+    else first.example ||= t.example;
+  }
+  templates = [...byName.values()];
 
-  if (templates.length) await cacheSet('templates', templates);
+  if (templates.length) await cacheSet(TEMPLATE_KEY, templates);
   index();
   return templates;
+}
+
+const saveRatios = debounce(() => cacheSet(TEMPLATE_KEY, templates), 1500);
+
+/** Keep a picture's shape so the wall does not shift next time. */
+export function rememberRatio(id, ratio) {
+  const found = templates.find((t) => t.id === id);
+  if (!found) return;
+  found.ratio = ratio;
+  saveRatios();
 }
 
 function index() {

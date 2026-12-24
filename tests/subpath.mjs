@@ -39,12 +39,12 @@ await page.waitForTimeout(4000);
 await page.setInputFiles('#file-input', 'tests/fixtures/sample.png');
 await page.waitForFunction(() => window.studio?.hasMedia, null, { timeout: 15000 });
 await page.locator('.rail-btn[data-panel="text"]').click();
-await page.locator('#add-classic').click();
+await page.locator('[data-layout="classic"]').click();
 await page.waitForTimeout(500);
 
 check('canvas takes the picture', await page.evaluate(() => window.studio.canvas.width === 640));
 check('bundled interface fonts load', await page.evaluate(
-  () => document.fonts.check('400 20px Archivo') && document.fonts.check('400 20px Anton'),
+  () => document.fonts.check('400 20px "Reddit Sans"') && document.fonts.check('400 20px Impact'),
 ));
 
 const scopes = await page.evaluate(

@@ -55,7 +55,6 @@ export async function listProjects() {
 }
 
 export const saveProject = (project) => set(PROJECT_PREFIX + project.id, project);
-export const getProject = (id) => get(PROJECT_PREFIX + id);
 export const deleteProject = (id) => del(PROJECT_PREFIX + id);
 
 /* ---- work in progress ---- */

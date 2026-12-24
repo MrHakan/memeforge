@@ -12,7 +12,9 @@ respective authors.
 | `fuse.min.mjs` | fuse.js (`dist/fuse.min.mjs`) | 7.5.0 | Apache-2.0 |
 | `idb-keyval.mjs` | idb-keyval (`dist/index.js`) | 6.3.0 | Apache-2.0 |
 | `sortable.esm.js` | sortablejs (`modular/sortable.esm.js`) | 1.15.7 | MIT |
-| `fonts/*.woff2` | @fontsource-variable/archivo, @fontsource/anton, @fontsource/ibm-plex-mono | 5.3.0 | OFL-1.1 |
+| `fonts/reddit-*.woff2` | @fontsource-variable/reddit-sans, reddit-sans-condensed, reddit-mono | 5.3.1 | OFL-1.1 |
+| `fonts/anton-*.woff2` | @fontsource/anton (latin and latin-ext) | 5.3.1 | OFL-1.1 |
+| `fonts/archivo-*.woff2`, `fonts/ibm-plex-*.woff2` | @fontsource-variable/archivo, @fontsource/ibm-plex-mono | 5.3.0 | OFL-1.1 |
 
 ## Refreshing them
 

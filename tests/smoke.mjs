@@ -148,7 +148,7 @@ const run = async () => {
 
   // classic meme text
   await page.locator('.rail-btn[data-panel="text"]').click();
-  await page.locator('#add-classic').click();
+  await page.locator('[data-layout="classic"]').click();
   await page.waitForTimeout(300);
   const layerCount = await page.evaluate(() => window.studio.canvas.getObjects().length);
   check('top and bottom text added', layerCount === 2, `${layerCount} layers`);
@@ -206,8 +206,7 @@ const run = async () => {
   check('deep fry preset applied', await page.evaluate(() => window.studio.adjust.saturate === 320));
   await page.screenshot({ path: join(shots, '02-edited.png') });
 
-  // layers panel + reordering data
-  await page.locator('.rail-btn[data-panel="layers"]').click();
+  // the layer list sits beside the canvas the whole time
   const layerRows = await page.locator('#layer-list .layer').count();
   check('layers listed', layerRows === 3, `${layerRows} rows`);
 
@@ -271,7 +270,7 @@ const run = async () => {
   await page.locator('#export-btn').click();
   const [gifDownload] = await Promise.all([
     page.waitForEvent('download', { timeout: 60000 }),
-    (async () => { await page.locator('[data-export="gif"]').click(); await page.locator('#output-merge').uncheck(); await page.locator('#output-generate').click(); await page.locator('#editor-apply').click({ timeout: 60000 }); })(),
+    (async () => { await page.locator('[data-export="gif"]').click(); await page.locator('#editor-dialog summary').click(); await page.locator('#output-merge').uncheck(); await page.locator('#output-generate').click(); await page.locator('#editor-apply').click({ timeout: 60000 }); })(),
   ]);
   const gifOut = join(shots, 'export.gif');
   await gifDownload.saveAs(gifOut);

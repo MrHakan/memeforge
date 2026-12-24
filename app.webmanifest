@@ -1,16 +1,20 @@
 {
-  "name": "MemeForge — meme studio",
+  "name": "MemeForge",
   "short_name": "MemeForge",
-  "description": "Make memes in the browser: thousands of templates, every Google font, layers, filters and animated GIF export.",
+  "description": "Type a joke and see it on 300 meme templates at once. Edit pictures and animated GIFs in the browser.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0E0F12",
-  "theme_color": "#0E0F12",
+  "background_color": "#101a3c",
+  "theme_color": "#0a1330",
   "categories": ["graphics", "photo", "entertainment"],
   "icons": [
     { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "assets/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "docs/wall.jpg", "sizes": "2880x1800", "type": "image/jpeg", "form_factor": "wide", "label": "One joke on every template" },
+    { "src": "docs/editor.jpg", "sizes": "2880x1800", "type": "image/jpeg", "form_factor": "wide", "label": "The editor" }
   ]
 }
