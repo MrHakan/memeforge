@@ -22,7 +22,7 @@ const EXTRA_PROPS = [
   'mfKind', 'mfUpper', 'mfName', 'selectable', 'evented', 'objectCaching', 'subTargetCheck',
   'lockMovementX', 'lockMovementY', 'lockRotation', 'strokeUniform', 'paintFirst',
   'mfBase', 'mfOverrides', 'mfFrameIds', 'mfStart', 'mfEnd', 'mfCell', 'mfAnimation', 'mfRegion', 'mfMask', 'mfMaskWidth',
-  'mfSlot', 'mfFit',
+  'mfSlot', 'mfFit', 'mfAuto',
 ];
 
 export const DEFAULT_ADJUST = {

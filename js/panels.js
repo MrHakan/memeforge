@@ -239,7 +239,8 @@ export class Panels {
 
   /** Caption placements: one for this template if we know it, then the basics. */
   renderLayouts() {
-    const known = findLayout(this.studio.media?.name);
+    const { media } = this.studio;
+    const known = findLayout(media?.name, media?.source);
     const list = known ? [known, ...GENERIC] : GENERIC;
     const button = (id, name, layout, run) => el('button', { type: 'button', 'data-layout': id, onClick: () => this.hooks.requireMedia(run) }, [layoutIcon(layout), name]);
     $('#layout-row').replaceChildren(

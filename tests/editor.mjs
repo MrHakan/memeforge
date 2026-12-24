@@ -21,7 +21,6 @@ try {
   await page.route('**/*', async (route) => {
     const url = route.request().url();
     if (url.includes('api.imgflip.com')) return route.fulfill({ json: { success: true, data: { memes: Array.from({ length: 130 }, (_, i) => ({ id: String(i), name: i === 1 ? 'Two Buttons' : `Template ${i}`, url: sample, box_count: 2 })) } } });
-    if (url.includes('api.memegen.link')) return route.fulfill({ json: [] });
     if (url.startsWith(BASE) || url.startsWith('data:') || url.startsWith('blob:')) return route.continue();
     return route.abort();
   });

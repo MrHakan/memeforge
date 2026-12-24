@@ -9,7 +9,7 @@ try {
   await page.route('**/*', async r => {
     const u = r.request().url(); if (u.startsWith(BASE) || /^(data|blob):/.test(u)) return r.continue();
     if (u.includes('api.imgflip.com')) return r.fulfill({ json: { success: true, data: { memes: [] } } });
-    if (u.includes('api.memegen.link')) return r.fulfill({ json: [] }); return r.abort();
+    return r.abort();
   });
   await page.goto(BASE); await page.waitForFunction(() => window.creative); await page.evaluate(()=>appReady);
   await page.evaluate(async () => {

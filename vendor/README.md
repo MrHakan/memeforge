@@ -16,6 +16,9 @@ respective authors.
 | `fonts/anton-*.woff2` | @fontsource/anton (latin and latin-ext) | 5.3.1 | OFL-1.1 |
 | `fonts/archivo-*.woff2`, `fonts/ibm-plex-*.woff2` | @fontsource-variable/archivo, @fontsource/ibm-plex-mono | 5.3.0 | OFL-1.1 |
 
+`LICENSE-memegen.txt` covers `data/memegen.json`, which is generated from that project's
+source by `tools/update-memegen.mjs`.
+
 ## Refreshing them
 
 ```sh

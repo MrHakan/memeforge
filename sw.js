@@ -1,13 +1,14 @@
 // Offline shell. Local files are served from the cache first and refreshed in
 // the background; template and font requests always go to the network.
 
-const CACHE = 'memeforge-v7';
+const CACHE = 'memeforge-v8';
 
 const SHELL = [
   './',
   './index.html',
   './app.webmanifest',
   './css/app.css',
+  './data/memegen.json',
   './js/captions.js',
   './js/creative.js',
   './js/flashbang.js',

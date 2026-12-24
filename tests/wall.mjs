@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -22,6 +22,14 @@ const TEMPLATES = [
   ['Drake Hotline Bling', 'sample2.png', 400, 400], ['Distracted Boyfriend', 'sample.png', 640, 480], ['Expanding Brain', 'sample2.png', 400, 400], ['Some Other Picture', 'sample.png', 640, 480],
 ].map(([name, file, width, height], i) => ({ id: String(i), name, url: pic(file), width, height, box_count: 2 }));
 
+const MEMEGEN = [
+  // Shares a name with Imgflip's, but not its shape: lends its examples only.
+  { id: 'other', name: 'Some Other Picture', file: 'default.jpg', width: 300, height: 900, keywords: [], boxes: [[0.5, 0.1, 1, 0.2, 'how it is'], [0.5, 0.9, 1, 0.2, 'usually used']] },
+  { id: 'sign', name: 'Tilted Sign', file: 'default.jpg', width: 640, height: 480, keywords: ['banner'], boxes: [[0.3, 0.4, 0.4, 0.2, 'on the sign', { dark: true, turn: 12 }], [0.7, 0.8, 0.5, 0.2, 'Shouted', { caps: true, color: '#f0e68c' }]] },
+  { id: 'mock', name: 'Mocker', file: 'default.jpg', width: 500, height: 500, keywords: [], boxes: [[0.5, 0.9, 1, 0.2, 'mocked', { mock: true }]] },
+  { id: 'alias', name: 'Hotline', file: 'default.jpg', width: 400, height: 400, keywords: ['Drake Hotline Bling'], boxes: [[0.5, 0.5, 1, 1, 'dropped']] },
+];
+
 async function open(browser, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', reducedMotion: 'reduce', ...options });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
@@ -32,12 +40,8 @@ async function open(browser, options = {}) {
   await page.route('**/*', (route) => {
     const url = route.request().url();
     if (url.includes('api.imgflip.com')) return route.fulfill({ json: { success: true, data: { memes: TEMPLATES } } });
-    if (url.includes('api.memegen.link')) {
-      return route.fulfill({ json: [
-        { id: 'x', name: 'Some Other Picture', blank: pic('sample.png'), lines: 2, example: { text: ['how it is', 'usually used'] } },
-        { id: 'y', name: 'No Size Given', blank: pic('sample.png'), lines: 2, example: { text: ['', ''] } },
-      ] });
-    }
+    if (url.endsWith('/data/memegen.json')) return route.fulfill({ json: { commit: 'abc', templates: MEMEGEN } });
+    if (/cdn\.jsdelivr\.net|wsrv\.nl/.test(url)) return route.fulfill({ path: join(here, 'fixtures/sample.png'), headers: { 'access-control-allow-origin': '*' } });
     return url.startsWith(BASE) || /^(data|blob):/.test(url) ? route.continue() : route.abort();
   });
   await page.goto(BASE);
@@ -48,6 +52,8 @@ async function open(browser, options = {}) {
 
 const view = (page) => page.evaluate(() => document.body.dataset.view);
 const tile = (page, name) => page.locator('.tile', { hasText: name });
+/** The picture is on the canvas and its words have been placed. */
+const settled = (page, name) => page.waitForFunction((n) => studio.media?.name.startsWith(n) && document.body.dataset.view === 'edit', name);
 const texts = (page) => page.evaluate(() => captions.slots().map((o) => o.text));
 
 const browser = await chromium.launch();
@@ -60,11 +66,10 @@ async function wall() {
   await tile(page, 'Drake').hover();
   check('hovering shows how a known format is used', await tile(page, 'Drake').locator('.say.is-hint').allTextContents().then((t) => t.join() === 'Not this,This'));
   check('Memegen examples fill in for templates without a layout', await tile(page, 'Some Other').locator('.say').allTextContents().then((t) => t.join() === 'HOW IT IS,USUALLY USED'));
-  await page.waitForFunction(() => Math.abs(getComputedStyle([...document.querySelectorAll('.tile')].at(-1)).getPropertyValue('--ar') - 4 / 3) < 0.01);
-  check('pictures without a listed size keep their shape', true);
+  check('a template both sources know appears once', await page.locator('.tile').count() === 6);
 
   await page.fill('#joke-input', 'first bit\nsecond bit');
-  await page.waitForFunction(() => document.querySelectorAll('.tile .say:not(.is-hint)').length === 10);
+  await page.waitForFunction(() => document.querySelectorAll('.tile .say:not(.is-hint)').length === 11);
   check('every tile tries the joke on', true);
   check('unknown pictures get capitals at the top and bottom', await tile(page, 'Some Other').locator('.say').allTextContents().then((t) => t.join() === 'FIRST BIT,SECOND BIT'));
 
@@ -93,7 +98,7 @@ async function wall() {
   check('and closed again without choosing', await view(page) === 'edit' && await page.evaluate(() => studio.media.name.startsWith('Drake')));
   await page.locator('#home-btn').click();
   await tile(page, 'Distracted').locator('.tile-open').click();
-  await page.waitForFunction(() => studio.media.name.startsWith('Distracted'));
+  await settled(page, 'Distracted');
   check('words follow into the new picture’s own boxes', await page.evaluate(() => {
     const [a, b] = captions.slots();
     return a.text === 'first bit' && b.text === 'edited here' && Math.abs(a.left / studio.canvas.width - 0.3) < 0.01 && a.fill === '#ffffff';
@@ -106,6 +111,48 @@ async function wall() {
   await page.fill('#joke-input', 'a\nb\nc\nd\ne');
   await page.waitForFunction(() => captions.slots()[2].text === 'c\nd\ne');
   check('lines beyond the last box share it', true);
+
+  await page.evaluate(() => { studio.canvas.setActiveObject(captions.slots()[0]); studio.update({ fill: '#ff0000', fontFamily: 'Archivo' }); });
+  await page.fill('#joke-input', 'a\nb');
+  await page.waitForFunction(() => captions.slots().length === 2);
+  check('removing a line removes its layer', await page.evaluate(() => studio.canvas.getObjects().length === 2));
+  await page.fill('#joke-input', '');
+  await page.fill('#joke-input', 'a\nb\nc');
+  await page.waitForFunction(() => captions.slots().length === 3);
+  check('rewriting the joke keeps the styling', await page.evaluate(() => captions.slots()[0].fill === '#ff0000' && captions.slots()[0].fontFamily === 'Archivo'));
+  await page.fill('#joke-input', '');
+  await page.locator('#back-btn').click();
+  check('an erased joke leaves no empty layers', await page.evaluate(() => studio.canvas.getObjects().length === 0));
+  await page.locator('#home-btn').click();
+
+  /* templates that bring their own boxes */
+  await page.fill('#joke-input', 'plain words\nloud words');
+  await page.waitForFunction(() => [...document.querySelectorAll('.tile')].some((t) => t.textContent.includes('LOUD WORDS')));
+  await tile(page, 'Tilted Sign').locator('.tile-open').click();
+  await settled(page, 'Tilted Sign');
+  check('supplied boxes bring their tilt, ink and capitals', await page.evaluate(() => {
+    const [a, b] = captions.slots();
+    return a.angle === 12 && a.fill === '#111111' && !a.stroke && a.text === 'plain words' && b.fill === '#f0e68c' && b.stroke === '#000000' && b.text === 'LOUD WORDS';
+  }));
+  await page.locator('#home-btn').click();
+  await tile(page, 'Drake').locator('.tile-open').click();
+  await settled(page, 'Drake');
+  check('a color chosen by hand would stay, ours does not', await page.evaluate(() => captions.slots().every((o) => o.mfAuto.fill === '#111111')));
+  check('capitals and color belong to the picture, not the joke', await page.evaluate(() => captions.slots()[1].text === 'loud words' && captions.slots()[1].fill === '#111111'));
+  await page.locator('#home-btn').click();
+  await tile(page, 'Mocker').locator('.tile-open').click();
+  await settled(page, 'Mocker');
+  check('SpongeBob gets his voice', await texts(page).then((t) => t[0].startsWith('pLaIn')));
+
+  /* no marks on the pictures */
+  await page.evaluate(async () => {
+    const { toggleFavorite } = await import('./js/store.js');
+    await toggleFavorite({ id: 'memegen:sign', name: 'Tilted Sign', url: 'https://api.memegen.link/images/sign.jpg', source: 'memegen' });
+  });
+  await page.locator('#home-btn').click();
+  await page.locator('[data-source="favorites"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('.tile').length === 1);
+  check('templates starred with the old marked picture switch to the clean one', await page.evaluate(() => wallView.tiles[0].item.url.startsWith('https://cdn.jsdelivr.net/')));
   check('no uncaught exceptions on the wall', page.errors.length === 0);
   await page.screenshot({ path: join(shots, '20-wall.png') });
   await page.context().close();
@@ -131,6 +178,11 @@ async function fitting() {
   await page.locator('.rail-btn[data-panel="text"]').click();
   await page.locator('[data-layout="classic"]').click();
   check('changing placement keeps the words', await texts(page).then((t) => t.length === 2 && t[0] === 'SHORT'));
+
+  // The list that ships, not the stub above.
+  const shipped = JSON.parse(readFileSync(join(here, '../data/memegen.json'), 'utf8'));
+  check('every shipped template is complete', shipped.templates.length > 200 && /^[0-9a-f]{40}$/.test(shipped.commit) && shipped.templates.every((t) => t.name && t.width > 0 && t.height > 0 && t.boxes.length
+    && t.boxes.every(([x, y, w, h]) => [x, y].every((n) => n > -0.1 && n < 1.1) && [w, h].every((n) => n > 0 && n <= 1.2))));
 
   check('capitals follow the language of the words', await page.evaluate(async () => {
     const { upper } = await import('./js/util.js');

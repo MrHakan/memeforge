@@ -521,7 +521,7 @@ body[data-media][data-view='wall'] .panel[data-panel='templates'] .joke { paddin
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-.tile .say.is-dark { color: #111; -webkit-text-stroke: 0; }
+.tile .say.is-dark { -webkit-text-stroke: 0; }
 .tile .say.is-hint { opacity: 0; transition: opacity .12s; }
 .tile:is(:hover, :focus-within) .say.is-hint { opacity: 1; }
 

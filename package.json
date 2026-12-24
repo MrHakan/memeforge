@@ -1,6 +1,6 @@
 {
   "name": "memeforge",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
   "description": "A meme studio that runs in the browser: write the joke, see it on every template, edit pictures and animated GIFs.",
   "type": "module",
@@ -8,10 +8,13 @@
     "dev": "npx --yes http-server -p 8099 -c-1 .",
     "fixtures": "node tests/make-fixtures.mjs",
     "test": "node tests/run.mjs",
-    "test:subpath": "node tests/make-fixtures.mjs && node tests/subpath.mjs"
+    "test:subpath": "node tests/make-fixtures.mjs && node tests/subpath.mjs",
+    "templates": "node tools/update-memegen.mjs"
   },
   "devDependencies": {
-    "playwright": "^1.56.1"
+    "image-size": "^2.0.2",
+    "playwright": "^1.56.1",
+    "yaml": "^2.8.0"
   },
   "license": "MIT"
 }
